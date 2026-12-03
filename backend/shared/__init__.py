@@ -1,0 +1,41 @@
+"""Shared contracts and mock data for CodeLenz."""
+
+from backend.shared.schemas import (
+    AnalyzeRequest,
+    CodeFile,
+    GenerateTasksRequest,
+    LanguageStat,
+    PipelineRunRequest,
+    PipelineRunStatus,
+    RepoAnalysis,
+    Report,
+    Solution,
+    SolutionRequest,
+    StageState,
+    StageStatus,
+    Task,
+    TestSuite,
+    TestsRequest,
+    ValidateRequest,
+    ValidationResult,
+)
+
+__all__ = [
+    "AnalyzeRequest",
+    "CodeFile",
+    "GenerateTasksRequest",
+    "LanguageStat",
+    "PipelineRunRequest",
+    "PipelineRunStatus",
+    "RepoAnalysis",
+    "Report",
+    "Solution",
+    "SolutionRequest",
+    "StageState",
+    "StageStatus",
+    "Task",
+    "TestSuite",
+    "TestsRequest",
+    "ValidateRequest",
+    "ValidationResult",
+]

@@ -1,0 +1,33 @@
+{
+  "summary": "2 of 3 generated tasks passed full sandbox validation (14/15 unit tests passing across Python and TypeScript).",
+  "reliability_score": 87.5,
+  "diversity_score": 92.0,
+  "per_task_results": [
+    {
+      "task_id": "task-001",
+      "passed": true,
+      "tests_total": 5,
+      "tests_passed": 5,
+      "runtime_ms": 118,
+      "errors": []
+    },
+    {
+      "task_id": "task-002",
+      "passed": true,
+      "tests_total": 6,
+      "tests_passed": 6,
+      "runtime_ms": 204,
+      "errors": []
+    },
+    {
+      "task_id": "task-003",
+      "passed": false,
+      "tests_total": 4,
+      "tests_passed": 3,
+      "runtime_ms": 486,
+      "errors": [
+        "AssertionError in test_4xx_does_not_sleep: expected 0 sleep calls on HTTP 422, observed 1 backoff delay"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,82 @@
+export interface LanguageStat {
+  name: string;
+  percent: number;
+}
+
+export interface RepoAnalysis {
+  repo_url: string;
+  languages: LanguageStat[];
+  frameworks: string[];
+  dependencies: string[];
+  structure_summary: string;
+  purpose_summary: string;
+}
+
+export type DifficultyLevel = 'easy' | 'medium' | 'hard';
+
+export interface Task {
+  id: string;
+  title: string;
+  problem_statement: string;
+  requirements: string[];
+  acceptance_criteria: string[];
+  difficulty: DifficultyLevel;
+  language: string;
+}
+
+export interface CodeFile {
+  path: string;
+  content: string;
+}
+
+export interface Solution {
+  task_id: string;
+  language: string;
+  files: CodeFile[];
+}
+
+export interface TestSuite {
+  task_id: string;
+  framework: string;
+  files: CodeFile[];
+}
+
+export interface ValidationResult {
+  task_id: string;
+  passed: boolean;
+  tests_total: number;
+  tests_passed: number;
+  runtime_ms: number;
+  errors: string[];
+}
+
+export interface Report {
+  summary: string;
+  reliability_score: number;
+  diversity_score: number;
+  per_task_results: ValidationResult[];
+}
+
+export type StageStatus = 'pending' | 'running' | 'done' | 'failed';
+
+export interface StageState {
+  name: string;
+  label: string;
+  status: StageStatus;
+  started_at: string | null;
+  finished_at: string | null;
+  error: string | null;
+}
+
+export interface PipelineRunStatus {
+  run_id: string;
+  repo_url: string;
+  status: StageStatus;
+  stages: StageState[];
+  analysis: RepoAnalysis | null;
+  tasks: Task[];
+  solutions: Solution[];
+  test_suites: TestSuite[];
+  validation_results: ValidationResult[];
+  report: Report | null;
+}

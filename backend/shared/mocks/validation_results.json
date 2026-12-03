@@ -1,0 +1,28 @@
+[
+  {
+    "task_id": "task-001",
+    "passed": true,
+    "tests_total": 5,
+    "tests_passed": 5,
+    "runtime_ms": 118,
+    "errors": []
+  },
+  {
+    "task_id": "task-002",
+    "passed": true,
+    "tests_total": 6,
+    "tests_passed": 6,
+    "runtime_ms": 204,
+    "errors": []
+  },
+  {
+    "task_id": "task-003",
+    "passed": false,
+    "tests_total": 4,
+    "tests_passed": 3,
+    "runtime_ms": 486,
+    "errors": [
+      "AssertionError in test_4xx_does_not_sleep: expected 0 sleep calls on HTTP 422, observed 1 backoff delay"
+    ]
+  }
+]

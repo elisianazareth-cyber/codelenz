@@ -1,0 +1,32 @@
+[
+  {
+    "task_id": "task-001",
+    "framework": "pytest",
+    "files": [
+      {
+        "path": "test_rate_limiter.py",
+        "content": "from rate_limiter import RateLimiter\n\n\ndef test_allows_within_quota_and_blocks_excess():\n    now = [100.0]\n    limiter = RateLimiter(max_requests=2, window_seconds=10.0, clock=lambda: now[0])\n    assert limiter.allow('client-a') is True\n    assert limiter.allow('client-a') is True\n    assert limiter.allow('client-a') is False\n    assert limiter.remaining_quota('client-a') == 0\n\n\ndef test_resets_after_window_and_isolates_clients():\n    now = [100.0]\n    limiter = RateLimiter(max_requests=1, window_seconds=5.0, clock=lambda: now[0])\n    assert limiter.allow('client-a') is True\n    assert limiter.allow('client-b') is True\n    now[0] += 5.1\n    assert limiter.allow('client-a') is True\n"
+      }
+    ]
+  },
+  {
+    "task_id": "task-002",
+    "framework": "vitest",
+    "files": [
+      {
+        "path": "sanitizer.test.ts",
+        "content": "import { describe, expect, it } from 'vitest';\nimport { PayloadValidationError, sanitizePayload } from './sanitizer';\n\ndescribe('sanitizePayload', () => {\n  it('trims strings and strips undeclared keys', () => {\n    const clean = sanitizePayload(\n      { name: '  CodeLenz  ', count: 3, extra: 'drop-me' },\n      { name: { type: 'string', required: true }, count: { type: 'number' } }\n    );\n    expect(clean).toEqual({ name: 'CodeLenz', count: 3 });\n  });\n\n  it('throws PayloadValidationError when required field is missing', () => {\n    expect(() =>\n      sanitizePayload({}, { name: { type: 'string', required: true } })\n    ).toThrow(PayloadValidationError);\n  });\n});\n"
+      }
+    ]
+  },
+  {
+    "task_id": "task-003",
+    "framework": "pytest",
+    "files": [
+      {
+        "path": "test_webhook_dispatcher.py",
+        "content": "import pytest\nfrom webhook_dispatcher import DeliveryExhaustedError, WebhookDispatcher\n\n\n@pytest.mark.asyncio\nasync def test_deduplicates_by_idempotency_key():\n    calls = 0\n    async def sender(url, payload):\n        nonlocal calls\n        calls += 1\n        return 202\n\n    dispatcher = WebhookDispatcher(sender=sender)\n    assert await dispatcher.dispatch('evt-1', 'https://example.com', {}) is True\n    assert await dispatcher.dispatch('evt-1', 'https://example.com', {}) is True\n    assert calls == 1\n\n\n@pytest.mark.asyncio\nasync def test_exhausts_retries_on_5xx():\n    async def sender(url, payload):\n        return 503\n\n    dispatcher = WebhookDispatcher(sender=sender, max_retries=2, base_delay=0.001)\n    with pytest.raises(DeliveryExhaustedError):\n        await dispatcher.dispatch('evt-2', 'https://example.com', {})\n"
+      }
+    ]
+  }
+]

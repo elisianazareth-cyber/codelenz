@@ -1,0 +1,19 @@
+{
+  "repo_url": "https://github.com/tiangolo/fastapi",
+  "languages": [
+    { "name": "Python", "percent": 78.4 },
+    { "name": "TypeScript", "percent": 15.2 },
+    { "name": "Dockerfile", "percent": 4.1 },
+    { "name": "Shell", "percent": 2.3 }
+  ],
+  "frameworks": ["FastAPI", "Pydantic", "Starlette", "React", "Vite"],
+  "dependencies": [
+    "fastapi>=0.115.0",
+    "pydantic>=2.9.0",
+    "uvicorn>=0.30.0",
+    "httpx>=0.27.0",
+    "pytest>=8.3.0"
+  ],
+  "structure_summary": "Modular API service with pydantic-typed request/response schemas, dependency-injected routers, async background workers, and an accompanying TypeScript dashboard.",
+  "purpose_summary": "High-performance asynchronous web service providing typed REST endpoints, schema validation, webhook dispatch, and developer telemetry."
+}
