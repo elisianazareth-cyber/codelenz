@@ -1,9 +1,10 @@
 """Repository Analyzer implementation (Person 1).
 
 Inspects a GitHub repository via the GitHub REST API (using optional GITHUB_TOKEN
-from .env) with shallow `git clone --depth 1` fallback, detects languages and
-frameworks/dependencies, builds structure & purpose summaries, and falls back to
-mock data if live inspection fails in non-strict mode.
+from .env) with shallow `git clone --depth 1` fallback, computes language breakdown
+by lines of code (skipping vendor/build/lockfiles/binaries), classifies frameworks
+and dependencies, fills optional stats/activity/quality_checks/folder_tree fields,
+and falls back to mock data if live inspection fails in non-strict mode.
 """
 
 from __future__ import annotations
@@ -26,7 +27,10 @@ from backend.modules.repo_analyzer.exceptions import (
 )
 from backend.modules.repo_analyzer.parsers import (
     MANIFEST_FILENAMES,
+    build_folder_tree,
     build_purpose_summary,
+    build_quality_checks,
+    build_repo_stats,
     build_structure_summary,
     detect_languages,
     parse_dependencies_from_manifests,
@@ -34,13 +38,14 @@ from backend.modules.repo_analyzer.parsers import (
     should_skip_path,
 )
 from backend.shared.mocks import load_mock_json
-from backend.shared.schemas import RepoAnalysis
+from backend.shared.schemas import RepoActivity, RepoAnalysis
 
 logger = logging.getLogger(__name__)
 
 MAX_REPO_SIZE_KB = 500_000  # 500 MB guard for huge repos
 MAX_TREE_FILES = 25_000
 MAX_MANIFEST_FILES = 12
+AVG_BYTES_PER_LINE = 38
 REQUEST_TIMEOUT_SEC = 15.0
 CLONE_TIMEOUT_SEC = 45
 
@@ -100,16 +105,23 @@ def _fetch_file_via_api(
     return None
 
 
+def _count_lines(text: str) -> int:
+    return max(1, len(text.splitlines()))
+
+
 def _inspect_via_github_api(
     owner: str, repo: str, canonical_url: str, token: str | None
 ) -> tuple[
     list[tuple[str, int]],
+    list[str],
     dict[str, str],
     str | None,
     str | None,
+    RepoActivity,
+    bool,
     bool,
 ]:
-    """Fetch tree, manifests, and README from the GitHub REST API."""
+    """Fetch tree, manifests, README, and metadata from the GitHub REST API."""
     headers = _github_headers(token)
     with httpx.Client(timeout=REQUEST_TIMEOUT_SEC, follow_redirects=True) as client:
         meta_resp = client.get(
@@ -127,6 +139,14 @@ def _inspect_via_github_api(
 
         default_branch = meta.get("default_branch") or "main"
         description = meta.get("description")
+        has_license_meta = bool(meta.get("license"))
+        activity = RepoActivity(
+            default_branch=default_branch,
+            stars=int(meta.get("stargazers_count", 0) or 0),
+            forks=int(meta.get("forks_count", 0) or 0),
+            open_issues=int(meta.get("open_issues_count", 0) or 0),
+            pushed_at=meta.get("pushed_at"),
+        )
 
         tree_resp = client.get(
             f"https://api.github.com/repos/{owner}/{repo}/git/trees/{default_branch}?recursive=1",
@@ -136,7 +156,8 @@ def _inspect_via_github_api(
         tree_data = tree_resp.json()
         truncated = bool(tree_data.get("truncated", False))
 
-        file_weights: list[tuple[str, int]] = []
+        all_paths: list[str] = []
+        file_loc_weights: list[tuple[str, int]] = []
         manifest_candidates: list[str] = []
         readme_candidate: str | None = None
 
@@ -144,10 +165,14 @@ def _inspect_via_github_api(
             if node.get("type") != "blob":
                 continue
             path = str(node.get("path", ""))
-            if not path or should_skip_path(path):
+            if not path:
                 continue
-            size = int(node.get("size", 1) or 1)
-            file_weights.append((path, size))
+            all_paths.append(path)
+            if should_skip_path(path):
+                continue
+            size_bytes = int(node.get("size", 0) or 0)
+            est_loc = max(1, round(size_bytes / AVG_BYTES_PER_LINE)) if size_bytes > 0 else 1
+            file_loc_weights.append((path, est_loc))
 
             lower_name = path.rsplit("/", 1)[-1].lower()
             if lower_name in MANIFEST_FILENAMES and path.count("/") <= 2:
@@ -173,13 +198,22 @@ def _inspect_via_github_api(
             else None
         )
 
-        return file_weights, manifests, readme_text, description, truncated
+        return (
+            file_loc_weights,
+            all_paths,
+            manifests,
+            readme_text,
+            description,
+            activity,
+            has_license_meta,
+            truncated,
+        )
 
 
 def _inspect_via_shallow_clone(
     canonical_url: str, token: str | None
-) -> tuple[list[tuple[str, int]], dict[str, str], str | None]:
-    """Perform a shallow `--depth 1` git clone into a temp folder and inspect files."""
+) -> tuple[list[tuple[str, int]], list[str], dict[str, str], str | None]:
+    """Perform a shallow `--depth 1` git clone into a temp folder and count exact LOC."""
     clone_url = canonical_url
     if token and canonical_url.startswith("https://"):
         clone_url = canonical_url.replace("https://", f"https://x-access-token:{token}@", 1)
@@ -209,41 +243,41 @@ def _inspect_via_shallow_clone(
                 )
             raise RepoAnalyzerError(f"git clone failed: {err or 'unknown error'}")
 
-        file_weights: list[tuple[str, int]] = []
+        file_loc_weights: list[tuple[str, int]] = []
+        all_paths: list[str] = []
         manifests: dict[str, str] = {}
         readme_text: str | None = None
 
         for root, dirs, files in os.walk(target):
             rel_root = Path(root).relative_to(target)
-            # Prune skipped directories in place to avoid scanning node_modules/.git
+            # Keep .github/workflows visible for CI quality checks while skipping .git/node_modules
             dirs[:] = [
                 d
                 for d in dirs
-                if not should_skip_path((rel_root / d).as_posix() + "/x")
+                if d == ".github" or not should_skip_path((rel_root / d).as_posix() + "/x")
             ]
             for fname in files:
                 rel_path = (rel_root / fname).as_posix()
+                all_paths.append(rel_path)
                 if should_skip_path(rel_path):
                     continue
                 full_path = Path(root) / fname
                 try:
-                    size = max(1, full_path.stat().st_size)
+                    content = full_path.read_text(encoding="utf-8", errors="replace")
+                    loc = _count_lines(content)
                 except OSError:
-                    size = 1
-                file_weights.append((rel_path, size))
+                    content = ""
+                    loc = 1
+                file_loc_weights.append((rel_path, loc))
 
                 lower_name = fname.lower()
                 if (
                     lower_name in MANIFEST_FILENAMES
                     and rel_path.count("/") <= 2
                     and len(manifests) < MAX_MANIFEST_FILES
+                    and content
                 ):
-                    try:
-                        manifests[rel_path] = full_path.read_text(
-                            encoding="utf-8", errors="replace"
-                        )
-                    except OSError:
-                        pass
+                    manifests[rel_path] = content
 
                 if readme_text is None and lower_name in (
                     "readme.md",
@@ -251,19 +285,14 @@ def _inspect_via_shallow_clone(
                     "readme.txt",
                     "readme",
                 ):
-                    try:
-                        readme_text = full_path.read_text(
-                            encoding="utf-8", errors="replace"
-                        )
-                    except OSError:
-                        pass
+                    readme_text = content
 
-                if len(file_weights) >= MAX_TREE_FILES:
+                if len(file_loc_weights) >= MAX_TREE_FILES:
                     break
-            if len(file_weights) >= MAX_TREE_FILES:
+            if len(file_loc_weights) >= MAX_TREE_FILES:
                 break
 
-        return file_weights, manifests, readme_text
+        return file_loc_weights, all_paths, manifests, readme_text
 
 
 def _maybe_refine_purpose_with_llm(
@@ -320,18 +349,28 @@ def analyze_repo_live(repo_url: str) -> RepoAnalysis:
     prefer_clone = os.getenv("ANALYZER_PREFER_CLONE", "").lower() == "true"
 
     description: str | None = None
+    activity: RepoActivity | None = None
+    has_license_meta = False
+
     if prefer_clone:
-        file_weights, manifests, readme_text = _inspect_via_shallow_clone(
+        file_loc_weights, all_paths, manifests, readme_text = _inspect_via_shallow_clone(
             canonical_url, token
         )
     else:
         try:
-            file_weights, manifests, readme_text, description, truncated = (
-                _inspect_via_github_api(owner, repo, canonical_url, token)
-            )
-            if truncated and not file_weights:
-                file_weights, manifests, readme_text = _inspect_via_shallow_clone(
-                    canonical_url, token
+            (
+                file_loc_weights,
+                all_paths,
+                manifests,
+                readme_text,
+                description,
+                activity,
+                has_license_meta,
+                truncated,
+            ) = _inspect_via_github_api(owner, repo, canonical_url, token)
+            if truncated and not file_loc_weights:
+                file_loc_weights, all_paths, manifests, readme_text = (
+                    _inspect_via_shallow_clone(canonical_url, token)
                 )
         except (PrivateOrMissingRepoError, RateLimitExceededError, RepoTooLargeError):
             raise
@@ -340,13 +379,23 @@ def analyze_repo_live(repo_url: str) -> RepoAnalysis:
                 "GitHub API inspection failed (%s); attempting shallow git clone.",
                 api_exc,
             )
-            file_weights, manifests, readme_text = _inspect_via_shallow_clone(
-                canonical_url, token
+            file_loc_weights, all_paths, manifests, readme_text = (
+                _inspect_via_shallow_clone(canonical_url, token)
             )
 
-    file_paths = [path for path, _ in file_weights]
-    languages = detect_languages(file_weights)
-    frameworks, dependencies = parse_dependencies_from_manifests(manifests)
+    file_paths = [path for path, _ in file_loc_weights]
+    languages = detect_languages(file_loc_weights)
+    frameworks, dependencies, framework_categories, dependency_categories = (
+        parse_dependencies_from_manifests(manifests)
+    )
+    stats = build_repo_stats(file_loc_weights)
+    quality_checks = build_quality_checks(
+        all_paths=all_paths,
+        readme_text=readme_text,
+        frameworks=frameworks,
+        has_license_meta=has_license_meta,
+    )
+    folder_tree = build_folder_tree(file_paths)
     structure_summary = build_structure_summary(file_paths, manifests)
     purpose_summary = build_purpose_summary(
         repo_name=f"{owner}/{repo}",
@@ -370,6 +419,12 @@ def analyze_repo_live(repo_url: str) -> RepoAnalysis:
         dependencies=dependencies,
         structure_summary=structure_summary,
         purpose_summary=purpose_summary,
+        stats=stats,
+        activity=activity,
+        quality_checks=quality_checks,
+        framework_categories=framework_categories,
+        dependency_categories=dependency_categories,
+        folder_tree=folder_tree,
     )
 
 
