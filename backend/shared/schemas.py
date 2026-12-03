@@ -24,6 +24,44 @@ class LanguageStat(BaseModel):
     )
 
 
+class RepoStats(BaseModel):
+    """Optional repository size and code volume metrics."""
+
+    files: int = 0
+    lines_of_code: int = 0
+    folders: int = 0
+
+
+class RepoActivity(BaseModel):
+    """Optional repository metadata and activity snapshot."""
+
+    default_branch: str | None = None
+    stars: int = 0
+    forks: int = 0
+    open_issues: int = 0
+    pushed_at: str | None = None
+
+
+class QualityCheck(BaseModel):
+    """Single repository hygiene / quality indicator."""
+
+    name: str
+    status: Literal["pass", "warn", "fail"]
+    detail: str = ""
+
+
+class FolderTreeNode(BaseModel):
+    """Recursive directory/file node for the collapsible structure tree."""
+
+    name: str
+    path: str
+    type: Literal["dir", "file"]
+    children: list[FolderTreeNode] = Field(default_factory=list)
+
+
+FolderTreeNode.model_rebuild()
+
+
 class RepoAnalysis(BaseModel):
     """Output of Stage 1 (Repository Analyzer)."""
 
@@ -33,6 +71,13 @@ class RepoAnalysis(BaseModel):
     dependencies: list[str] = Field(default_factory=list)
     structure_summary: str = Field(..., description="High-level summary of directory layout.")
     purpose_summary: str = Field(..., description="Concise description of what the repository does.")
+    # Optional extended metadata added with safe defaults for backward compatibility
+    stats: RepoStats | None = None
+    activity: RepoActivity | None = None
+    quality_checks: list[QualityCheck] = Field(default_factory=list)
+    framework_categories: dict[str, list[str]] = Field(default_factory=dict)
+    dependency_categories: dict[str, list[str]] = Field(default_factory=dict)
+    folder_tree: list[FolderTreeNode] = Field(default_factory=list)
 
     model_config = ConfigDict(
         json_schema_extra={

@@ -3,6 +3,33 @@ export interface LanguageStat {
   percent: number;
 }
 
+export interface RepoStats {
+  files: number;
+  lines_of_code: number;
+  folders: number;
+}
+
+export interface RepoActivity {
+  default_branch?: string | null;
+  stars: number;
+  forks: number;
+  open_issues: number;
+  pushed_at?: string | null;
+}
+
+export interface QualityCheck {
+  name: string;
+  status: 'pass' | 'warn' | 'fail';
+  detail: string;
+}
+
+export interface FolderTreeNode {
+  name: string;
+  path: string;
+  type: 'dir' | 'file';
+  children: FolderTreeNode[];
+}
+
 export interface RepoAnalysis {
   repo_url: string;
   languages: LanguageStat[];
@@ -10,6 +37,12 @@ export interface RepoAnalysis {
   dependencies: string[];
   structure_summary: string;
   purpose_summary: string;
+  stats?: RepoStats | null;
+  activity?: RepoActivity | null;
+  quality_checks?: QualityCheck[];
+  framework_categories?: Record<string, string[]>;
+  dependency_categories?: Record<string, string[]>;
+  folder_tree?: FolderTreeNode[];
 }
 
 export type DifficultyLevel = 'easy' | 'medium' | 'hard';

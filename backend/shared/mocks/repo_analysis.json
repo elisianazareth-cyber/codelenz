@@ -6,7 +6,7 @@
     { "name": "Dockerfile", "percent": 4.1 },
     { "name": "Shell", "percent": 2.3 }
   ],
-  "frameworks": ["FastAPI", "Pydantic", "Starlette", "React", "Vite"],
+  "frameworks": ["FastAPI", "Pydantic", "Starlette", "React", "Vite", "pytest"],
   "dependencies": [
     "fastapi>=0.115.0",
     "pydantic>=2.9.0",
@@ -15,5 +15,56 @@
     "pytest>=8.3.0"
   ],
   "structure_summary": "Modular API service with pydantic-typed request/response schemas, dependency-injected routers, async background workers, and an accompanying TypeScript dashboard.",
-  "purpose_summary": "High-performance asynchronous web service providing typed REST endpoints, schema validation, webhook dispatch, and developer telemetry."
+  "purpose_summary": "High-performance asynchronous web service providing typed REST endpoints, schema validation, webhook dispatch, and developer telemetry.",
+  "stats": {
+    "files": 48,
+    "lines_of_code": 6420,
+    "folders": 11
+  },
+  "activity": {
+    "default_branch": "main",
+    "stars": 0,
+    "forks": 0,
+    "open_issues": 0,
+    "pushed_at": null
+  },
+  "quality_checks": [
+    { "name": "README", "status": "pass", "detail": "README.md present" },
+    { "name": "Tests", "status": "pass", "detail": "Test files and pytest detected" },
+    { "name": "License", "status": "warn", "detail": "No license file detected" },
+    { "name": "CI", "status": "pass", "detail": "GitHub Actions workflow detected" },
+    { "name": ".gitignore", "status": "pass", "detail": ".gitignore configured" }
+  ],
+  "framework_categories": {
+    "Backend": ["FastAPI", "Pydantic", "Starlette"],
+    "Frontend": ["React", "Vite"],
+    "Testing": ["pytest"],
+    "Database": []
+  },
+  "dependency_categories": {
+    "Backend": ["fastapi>=0.115.0", "pydantic>=2.9.0", "uvicorn>=0.30.0"],
+    "Frontend": [],
+    "Testing": ["pytest>=8.3.0"],
+    "Database": [],
+    "Tooling": ["httpx>=0.27.0"]
+  },
+  "folder_tree": [
+    {
+      "name": "backend",
+      "path": "backend",
+      "type": "dir",
+      "children": [
+        { "name": "main.py", "path": "backend/main.py", "type": "file", "children": [] }
+      ]
+    },
+    {
+      "name": "frontend",
+      "path": "frontend",
+      "type": "dir",
+      "children": [
+        { "name": "package.json", "path": "frontend/package.json", "type": "file", "children": [] }
+      ]
+    },
+    { "name": "README.md", "path": "README.md", "type": "file", "children": [] }
+  ]
 }
