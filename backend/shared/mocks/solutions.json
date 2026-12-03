@@ -1,0 +1,32 @@
+[
+  {
+    "task_id": "task-001",
+    "language": "Python",
+    "files": [
+      {
+        "path": "rate_limiter.py",
+        "content": "from collections import defaultdict, deque\nfrom time import monotonic\nfrom typing import Callable\n\n\nclass RateLimiter:\n    def __init__(self, max_requests: int, window_seconds: float, clock: Callable[[], float] = monotonic) -> None:\n        self.max_requests = max_requests\n        self.window_seconds = window_seconds\n        self._clock = clock\n        self._hits: dict[str, deque[float]] = defaultdict(deque)\n\n    def _prune(self, client_id: str, now: float) -> deque[float]:\n        bucket = self._hits[client_id]\n        cutoff = now - self.window_seconds\n        while bucket and bucket[0] <= cutoff:\n            bucket.popleft()\n        return bucket\n\n    def allow(self, client_id: str) -> bool:\n        now = self._clock()\n        bucket = self._prune(client_id, now)\n        if len(bucket) >= self.max_requests:\n            return False\n        bucket.append(now)\n        return True\n\n    def remaining_quota(self, client_id: str) -> int:\n        now = self._clock()\n        bucket = self._prune(client_id, now)\n        return max(0, self.max_requests - len(bucket))\n"
+      }
+    ]
+  },
+  {
+    "task_id": "task-002",
+    "language": "TypeScript",
+    "files": [
+      {
+        "path": "sanitizer.ts",
+        "content": "export type FieldType = 'string' | 'number' | 'boolean';\n\nexport interface FieldSpec {\n  type: FieldType;\n  required?: boolean;\n}\n\nexport class PayloadValidationError extends Error {\n  constructor(public readonly missingFields: string[]) {\n    super(`Missing required fields: ${missingFields.join(', ')}`);\n    this.name = 'PayloadValidationError';\n  }\n}\n\nexport function sanitizePayload(\n  input: Record<string, unknown>,\n  schema: Record<string, FieldSpec>\n): Record<string, unknown> {\n  const missing: string[] = [];\n  const result: Record<string, unknown> = {};\n\n  for (const [key, spec] of Object.entries(schema)) {\n    const raw = input[key];\n    if (raw === undefined || raw === null) {\n      if (spec.required) missing.push(key);\n      continue;\n    }\n    if (spec.type === 'string' && typeof raw === 'string') {\n      result[key] = raw.trim();\n    } else if (typeof raw === spec.type) {\n      result[key] = raw;\n    }\n  }\n\n  if (missing.length > 0) {\n    throw new PayloadValidationError(missing);\n  }\n  return result;\n}\n"
+      }
+    ]
+  },
+  {
+    "task_id": "task-003",
+    "language": "Python",
+    "files": [
+      {
+        "path": "webhook_dispatcher.py",
+        "content": "import asyncio\nfrom typing import Awaitable, Callable\n\n\nclass DeliveryExhaustedError(RuntimeError):\n    pass\n\n\nclass WebhookDispatcher:\n    def __init__(\n        self,\n        sender: Callable[[str, dict], Awaitable[int]],\n        max_retries: int = 3,\n        base_delay: float = 0.05,\n    ) -> None:\n        self._sender = sender\n        self._max_retries = max_retries\n        self._base_delay = base_delay\n        self._delivered: set[str] = set()\n\n    async def dispatch(self, idempotency_key: str, url: str, payload: dict) -> bool:\n        if idempotency_key in self._delivered:\n            return True\n\n        for attempt in range(self._max_retries + 1):\n            status = await self._sender(url, payload)\n            if 200 <= status < 300:\n                self._delivered.add(idempotency_key)\n                return True\n            if 400 <= status < 500:\n                return False\n            if attempt < self._max_retries:\n                await asyncio.sleep(self._base_delay * (2 ** attempt))\n\n        raise DeliveryExhaustedError(f'Failed after {self._max_retries} retries')\n"
+      }
+    ]
+  }
+]

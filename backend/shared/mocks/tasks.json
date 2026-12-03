@@ -1,0 +1,56 @@
+[
+  {
+    "id": "task-001",
+    "title": "Sliding Window Rate Limiter",
+    "problem_statement": "Implement an in-memory sliding-window rate limiter that tracks request timestamps per client key and rejects traffic exceeding the configured quota.",
+    "requirements": [
+      "Expose a RateLimiter class accepting max_requests and window_seconds.",
+      "Prune expired timestamps outside the active sliding window on each check.",
+      "Provide remaining_quota(client_id) without mutating request history."
+    ],
+    "acceptance_criteria": [
+      "Allows exactly max_requests consecutive calls from the same client within window_seconds.",
+      "Returns False on call max_requests + 1 within the active window.",
+      "Allows new requests once older timestamps age past window_seconds.",
+      "Isolates quotas independently across distinct client_id values."
+    ],
+    "difficulty": "easy",
+    "language": "Python"
+  },
+  {
+    "id": "task-002",
+    "title": "Typed Request Payload Sanitizer",
+    "problem_statement": "Build a TypeScript utility that normalizes incoming JSON request payloads by trimming string fields, stripping unknown keys, and validating required properties.",
+    "requirements": [
+      "Accept a schema descriptor mapping allowed field names to primitive types.",
+      "Trim leading and trailing whitespace on all string values recursively.",
+      "Throw a structured ValidationError listing missing required fields."
+    ],
+    "acceptance_criteria": [
+      "Strips keys not declared in the schema descriptor.",
+      "Trims nested string fields while preserving numeric and boolean values.",
+      "Throws ValidationError when a required field is missing or null.",
+      "Returns a new object without mutating the original input payload."
+    ],
+    "difficulty": "medium",
+    "language": "TypeScript"
+  },
+  {
+    "id": "task-003",
+    "title": "Idempotent Webhook Dispatcher with Backoff",
+    "problem_statement": "Create an asynchronous webhook delivery dispatcher that deduplicates events by idempotency key and retries transient 5xx responses using bounded exponential backoff.",
+    "requirements": [
+      "Prevent duplicate delivery when the same idempotency_key has already succeeded.",
+      "Retry HTTP 500-599 responses up to max_retries with jittered exponential delay.",
+      "Do not retry client 4xx responses; mark delivery as permanently failed."
+    ],
+    "acceptance_criteria": [
+      "Delivers event once when called twice with the same idempotency_key.",
+      "Retries transient 503 responses and succeeds when upstream recovers.",
+      "Stops immediately on 400 Bad Request without sleeping.",
+      "Raises DeliveryExhaustedError after max_retries consecutive 5xx failures."
+    ],
+    "difficulty": "hard",
+    "language": "Python"
+  }
+]
