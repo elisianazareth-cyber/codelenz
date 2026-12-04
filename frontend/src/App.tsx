@@ -10,8 +10,10 @@ import { HomePage } from './pages/HomePage';
 import { PipelinePage } from './pages/PipelinePage';
 import { ReportPage } from './pages/ReportPage';
 import { TasksPage } from './pages/TasksPage';
+import { HistoryPage, RepositoriesPage, ReportsPage, SettingsPage } from './pages/WorkspacePages';
 import type { PipelineRunStatus, Report } from './types/api';
-import { loadLatestRunFromStorage, saveRunToStorage } from './utils/runStorage';
+import { loadLatestRunFromStorage, loadRunHistoryFromStorage, saveRunToStorage } from './utils/runStorage';
+import { loadFavoriteRepositories, toggleFavoriteRepository } from './utils/favorites';
 import {
   countRealBuiltPlacesFromRun,
   getWorldOwnerKey,
@@ -24,7 +26,7 @@ const ACTIVE_PAGE_KEY = 'codelenz_active_page';
 function readStoredPage(): PageId {
   try {
     const raw = window.sessionStorage.getItem(ACTIVE_PAGE_KEY);
-    if (raw === 'home' || raw === 'pipeline' || raw === 'tasks' || raw === 'viewer' || raw === 'report') {
+    if (raw === 'home' || raw === 'pipeline' || raw === 'tasks' || raw === 'viewer' || raw === 'report' || raw === 'repositories' || raw === 'reports' || raw === 'history' || raw === 'settings') {
       return raw;
     }
   } catch {
@@ -46,6 +48,9 @@ export const App: React.FC = () => {
   const [activePage, setActivePage] = useState<PageId>(() => readStoredPage());
   const [repoUrl, setRepoUrl] = useState(() => loadLatestRunFromStorage()?.repo_url || 'https://github.com/tiangolo/fastapi');
   const [run, setRun] = useState<PipelineRunStatus | null>(() => loadLatestRunFromStorage());
+  const [runHistory, setRunHistory] = useState<PipelineRunStatus[]>(() => loadRunHistoryFromStorage());
+  const [historyLoading, setHistoryLoading] = useState(true);
+  const [favorites, setFavorites] = useState<string[]>(() => loadFavoriteRepositories());
   const [hydratedRunId, setHydratedRunId] = useState<string | null>(() => loadLatestRunFromStorage()?.run_id ?? null);
   const [fallbackReport, setFallbackReport] = useState<Report | null>(() => loadLatestRunFromStorage()?.report ?? null);
   const [selectedTaskId, setSelectedTaskId] = useState<string | null>(null);
@@ -75,6 +80,7 @@ export const App: React.FC = () => {
   useEffect(() => {
     if (run) {
       saveRunToStorage(run);
+      setRunHistory(loadRunHistoryFromStorage());
       const built = countRealBuiltPlacesFromRun(run);
       if (built > 0 || run.status === 'done' || run.status === 'failed') {
         const nextWorld = saveCompletedCityToWorld(ownerKey, run, built);
@@ -97,6 +103,8 @@ export const App: React.FC = () => {
         }
       } catch {
         // Backend may have no runs yet or be offline; keep localStorage snapshot
+      } finally {
+        if (!cancelled) setHistoryLoading(false);
       }
     };
     void syncLatestRun();
@@ -164,6 +172,22 @@ export const App: React.FC = () => {
     setActivePage('viewer');
   };
 
+  const handleSelectRun = (selected: PipelineRunStatus, destination: 'pipeline' | 'report' = 'pipeline') => {
+    setRun(selected);
+    setHydratedRunId(selected.run_id);
+    setFallbackReport(selected.report);
+    setWorldOpen(false);
+    setActivePage(destination);
+  };
+
+  const handleAnalyzeFocus = () => {
+    setWorldOpen(false);
+    setActivePage('home');
+    window.setTimeout(() => document.getElementById('quick-analyze-url')?.focus(), 0);
+  };
+
+  const immersiveCity = activePage === 'pipeline' && Boolean(run && hydratedRunId !== run.run_id) && !worldOpen;
+
   const explicitAuthMode = getPathMode(pathname);
   const shouldShowAuth = explicitAuthMode !== null || (!user && !guestAccess);
 
@@ -185,26 +209,21 @@ export const App: React.FC = () => {
     );
   }
 
-  const isHome = activePage === 'home';
-
   return (
     <div
-      className={`relative flex flex-col overflow-x-hidden text-[var(--cl-text)] transition-colors ${
-        isHome ? 'min-h-screen lg:h-screen lg:overflow-hidden' : 'min-h-screen'
-      }`}
+      className={`relative flex min-h-screen flex-col overflow-x-hidden text-[var(--cl-text)] transition-colors lg:flex-row ${immersiveCity ? 'immersive-city' : ''}`}
       style={{ background: 'var(--cl-bg-gradient)', backgroundAttachment: 'fixed' }}
     >
       {/* Interactive 010101 binary matrix across the outer page background */}
-      <BinaryBackdrop density={34} baseOpacity={0.14} className="fixed inset-0 z-0" />
+      <BinaryBackdrop density={34} baseOpacity={0.14} className={`fixed inset-0 z-0 ${activePage === 'home' && !worldOpen ? 'hidden' : ''}`} />
 
-      <div className="relative z-10 flex min-h-0 flex-1 flex-col">
+      <div className={`relative z-10 flex min-h-0 flex-1 flex-col lg:flex-row ${immersiveCity ? 'h-screen' : ''}`}>
         <Navbar
           activePage={activePage}
           onNavigate={(page) => {
             setWorldOpen(false);
             setActivePage(page);
           }}
-          pipelineStatus={run?.status ?? null}
           user={user}
           onOpenAuth={(mode) => navigatePath(mode === 'signup' ? '/signup' : '/login')}
           onLogout={() => {
@@ -213,9 +232,16 @@ export const App: React.FC = () => {
             setGuestAccess(false);
             navigatePath('/login');
           }}
+          onOpenWorld={() => setWorldOpen(true)}
+          onAnalyze={handleAnalyzeFocus}
+          history={runHistory}
+          favorites={favorites}
+          onToggleFavorite={(url) => setFavorites(toggleFavoriteRepository(url))}
+          onSelectRun={(selected) => handleSelectRun(selected)}
+          immersive={immersiveCity}
         />
 
-        <main className="mx-auto flex min-h-0 w-full max-w-7xl flex-1 flex-col px-5 py-4 sm:px-8">
+        <main className={`mx-auto flex min-h-0 w-full max-w-[1600px] flex-1 flex-col px-4 py-5 sm:px-7 lg:px-8 ${immersiveCity ? 'h-screen px-0 py-0' : ''}`}>
         {worldOpen ? (
           <WorldMapView
             ownerKey={ownerKey}
@@ -244,10 +270,17 @@ export const App: React.FC = () => {
           <HomePage
             initialRepoUrl={repoUrl}
             isSubmitting={isSubmitting}
+            isLoading={historyLoading}
             error={error}
             onStartAnalysis={handleStartAnalysis}
             onOpenWorld={() => setWorldOpen(true)}
             worldCityCount={worldCityCount}
+            history={runHistory}
+            favorites={favorites}
+            userName={user?.name || 'Developer'}
+            onToggleFavorite={(url) => setFavorites(toggleFavoriteRepository(url))}
+            onSelectRun={handleSelectRun}
+            onNavigate={(page) => setActivePage(page)}
           />
         )}
 
@@ -280,6 +313,11 @@ export const App: React.FC = () => {
             onReportLoaded={setFallbackReport}
           />
         )}
+
+        {activePage === 'repositories' && <RepositoriesPage history={runHistory} favorites={favorites} onToggleFavorite={(url) => setFavorites(toggleFavoriteRepository(url))} onSelectRun={handleSelectRun} />}
+        {activePage === 'reports' && <ReportsPage history={runHistory} onSelectRun={handleSelectRun} />}
+        {activePage === 'history' && <HistoryPage history={runHistory} onSelectRun={handleSelectRun} />}
+        {activePage === 'settings' && <SettingsPage user={user} />}
           </>
         )}
         </main>

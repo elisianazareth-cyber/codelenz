@@ -1,225 +1,72 @@
-import React, { useState } from 'react';
-import { ArrowRight, GitBranch, Globe2, ShieldCheck, Sparkles, Terminal } from 'lucide-react';
+import React, { useMemo, useState } from 'react';
+import { AlertTriangle, ArrowRight, CheckCircle2, ExternalLink, GitBranch, Globe2, Layers3, ShieldCheck, Sparkles } from 'lucide-react';
+import { Area, AreaChart, Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
+import type { PipelineRunStatus } from '../types/api';
+import { GRAPH_PALETTE } from '../components/BarCharts';
+import { ChartCard, DashboardSkeleton, DataCard, FavoriteButton, LanguageBar, StatusChip } from '../components/DashboardPrimitives';
+import { countRealBuiltPlacesFromRun, extractRepoDisplayName, normalizeRepoKey } from '../utils/worldStorage';
+import { buildCityFromRun } from '../components/city/cityLayout';
 
-interface HomePageProps {
-  initialRepoUrl: string;
-  isSubmitting: boolean;
-  error: string | null;
-  onStartAnalysis: (repoUrl: string, numTasks: number) => void;
-  onOpenWorld?: () => void;
-  worldCityCount?: number;
-}
+interface HomePageProps { initialRepoUrl: string; isSubmitting: boolean; isLoading: boolean; error: string | null; onStartAnalysis: (repoUrl: string, numTasks: number) => void; onOpenWorld: () => void; worldCityCount: number; history: PipelineRunStatus[]; favorites: string[]; userName: string; onToggleFavorite: (repoUrl: string) => void; onSelectRun: (run: PipelineRunStatus, destination?: 'pipeline' | 'report') => void; onNavigate: (page: 'repositories' | 'history') => void; }
+const runDate = (run: PipelineRunStatus): Date | null => { const values = run.stages.flatMap((stage) => [stage.finished_at, stage.started_at]).filter(Boolean) as string[]; const times = values.map((value) => new Date(value)).filter((date) => !Number.isNaN(date.valueOf())); return times.length ? new Date(Math.max(...times.map((date) => date.valueOf()))) : null; };
+const relativeDate = (date: Date | null) => { if (!date) return 'Date unavailable'; const days = Math.floor((Date.now() - date.valueOf()) / 86_400_000); if (days <= 0) return 'Today'; if (days === 1) return 'Yesterday'; if (days < 30) return `${days} days ago`; return date.toLocaleDateString(undefined, { month: 'short', day: 'numeric' }); };
+const repoLabel = (run: PipelineRunStatus) => extractRepoDisplayName(run.repo_url);
+const currentMonth = (run: PipelineRunStatus) => { const date = runDate(run); const now = new Date(); return date && date.getMonth() === now.getMonth() && date.getFullYear() === now.getFullYear(); };
 
-const SAMPLE_REPOS = [
-  'https://github.com/tiangolo/fastapi',
-  'https://github.com/pallets/flask',
-  'https://github.com/vitejs/vite',
-];
-
-const TASK_COUNTS = [3, 6, 8, 10];
-
-const HIGHLIGHTS = [
-  {
-    id: 'stack',
-    icon: Terminal,
-    title: '1. Repo Stack Detection',
-    description:
-      'Maps languages, frameworks, and dependency manifests into a shared RepoAnalysis contract.',
-    preview: 'Auto-detects Python, TypeScript, frameworks & dependencies.',
-  },
-  {
-    id: 'tests',
-    icon: Sparkles,
-    title: '2. Independent Test Synthesis',
-    description:
-      'Solutions and test suites are generated separately from acceptance criteria to avoid leakage.',
-    preview: 'generate_tests(task) never sees candidate Solution files.',
-  },
-  {
-    id: 'sandbox',
-    icon: ShieldCheck,
-    title: '3. Sandbox Verification',
-    description:
-      'Runs each solution against its tests with timeouts and outputs reliability and diversity scores.',
-    preview: 'Isolated runner with per-task pass/fail telemetry.',
-  },
-];
-
-export const HomePage: React.FC<HomePageProps> = ({
-  initialRepoUrl,
-  isSubmitting,
-  error,
-  onStartAnalysis,
-  onOpenWorld,
-  worldCityCount = 0,
-}) => {
+export const HomePage: React.FC<HomePageProps> = ({ initialRepoUrl, isSubmitting, isLoading, error, onStartAnalysis, onOpenWorld, worldCityCount, history, favorites, userName, onToggleFavorite, onSelectRun, onNavigate }) => {
   const [repoUrl, setRepoUrl] = useState(initialRepoUrl);
-  const [numTasks, setNumTasks] = useState<number>(6);
-  const [activeCard, setActiveCard] = useState<string>('stack');
+  const [range, setRange] = useState<'7' | '30' | 'all'>('30');
+  const nowHour = new Date().getHours();
+  const greeting = nowHour < 12 ? 'Good morning' : nowHour < 18 ? 'Good afternoon' : 'Good evening';
+  const recentRuns = [...new Map(history.map((item) => [normalizeRepoKey(item.repo_url), item])).values()].slice(0, 5);
+  const monthRuns = history.filter(currentMonth);
+  const monthTasks = monthRuns.reduce((n, item) => n + item.tasks.length, 0);
+  const monthResults = monthRuns.flatMap((item) => item.validation_results);
+  const monthReliability = monthRuns.map((item) => item.report?.reliability_score).filter((score): score is number => typeof score === 'number');
+  const averageReliability = monthReliability.length ? monthReliability.reduce((a, b) => a + b, 0) / monthReliability.length : null;
+  const repositoryRuns = [...new Map(history.map((item) => [normalizeRepoKey(item.repo_url), item])).values()];
+  const languageTotals = new Map<string, number>();
+  const languageRepoCount = repositoryRuns.filter((item) => (item.analysis?.languages.length ?? 0) > 0).length;
+  repositoryRuns.forEach((item) => item.analysis?.languages.forEach((language) => languageTotals.set(language.name, (languageTotals.get(language.name) ?? 0) + language.percent / Math.max(1, languageRepoCount))));
+  const languageData = [...languageTotals].sort((a, b) => b[1] - a[1]).map(([name, percent]) => ({ name, percent }));
+  const trendRuns = useMemo(() => {
+    const dated = history.map((run) => ({ run, date: runDate(run) })).filter((item): item is { run: PipelineRunStatus; date: Date } => item.date !== null).sort((a, b) => a.date.valueOf() - b.date.valueOf());
+    const cutoff = range === 'all' ? 0 : Date.now() - Number(range) * 86_400_000;
+    return dated.filter((item) => item.date.valueOf() >= cutoff && item.run.report).map(({ run, date }) => ({ date: date.toLocaleDateString(undefined, { month: 'short', day: 'numeric' }), reliability: run.report?.reliability_score ?? 0, pass: run.validation_results.filter((result) => result.passed).length, fail: run.validation_results.filter((result) => !result.passed).length }));
+  }, [history, range]);
+  const failedResults = history.flatMap((run) => run.validation_results.filter((result) => !result.passed).map((result) => ({ run, result, task: run.tasks.find((task) => task.id === result.task_id) })));
+  const failedStages = history.flatMap((run) => run.stages.filter((stage) => stage.status === 'failed').map((stage) => ({ run, stage })));
+  const nonConstructed = history.flatMap((run) => { const count = buildCityFromRun(run).notConstructedCount; return count ? [{ run, stage: 'City construction', title: 'Unconstructed places', reason: `${count} places were not constructed`, key: `${run.run_id}-construction` }] : []; });
+  const needsAttention = [...failedStages.map(({ run, stage }) => ({ run, stage: stage.label, title: 'Pipeline stage', reason: stage.error || 'Stage failed', key: `${run.run_id}-${stage.name}` })), ...failedResults.map(({ run, result, task }) => ({ run, stage: 'Validation', title: task?.title || result.task_id, reason: result.errors[0] || 'Validation did not pass', key: `${run.run_id}-${result.task_id}` })), ...nonConstructed].slice(0, 8);
+  const worldProgress = Math.min(worldCityCount, 50);
 
-  const handleSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!repoUrl.trim() || isSubmitting) return;
-    onStartAnalysis(repoUrl.trim(), numTasks);
-  };
+  return <div className="space-y-5">
+    <header className="flex flex-wrap items-end justify-between gap-3"><div><h1 className="text-2xl font-bold tracking-tight text-[var(--cl-text)]">{greeting}, {userName}!</h1><p className="mt-1 text-sm text-[var(--cl-text-secondary)]">Here is what is happening across your repositories.</p></div><button type="button" onClick={() => onNavigate('repositories')} className="dashboard-button">All repositories <ArrowRight className="h-4 w-4"/></button></header>
 
-  return (
-    <div className="flex h-full min-h-0 flex-1 flex-col justify-between gap-4">
-      {/* Hero section stretching full width & remaining height inside window */}
-      <section className="cl-card relative flex min-h-0 flex-1 items-center overflow-hidden rounded-2xl">
-        {/* Cold Blue + Laguna ambient gradient backdrop */}
-        <div
-          className="absolute inset-0"
-          style={{
-            background:
-              'radial-gradient(700px circle at 20% 25%, rgba(125,226,223,0.22), transparent 60%), radial-gradient(650px circle at 80% 75%, rgba(53,172,190,0.24), transparent 60%)',
-          }}
-        />
-        <div
-          className="absolute inset-0"
-          style={{ background: 'var(--cl-hero-overlay)' }}
-        />
+    {history.length === 0 && <div className="dashboard-panel flex flex-wrap items-center justify-between gap-3 p-4"><div className="flex items-center gap-3"><Sparkles className="h-5 w-5 text-[var(--cl-accent-pink)]"/><div><p className="text-sm font-semibold">Analyze your first repository</p><p className="text-xs text-[var(--cl-text-secondary)]">Start a pipeline to see your repository insights here.</p></div></div><button type="button" onClick={() => document.getElementById('quick-analyze-url')?.focus()} className="glow-btn rounded-lg px-3 py-2 text-sm">Get started</button></div>}
 
-        <div className="relative z-10 mx-auto w-full max-w-5xl px-6 py-6 text-center sm:px-10 sm:py-8">
-          <div className="mb-3 flex flex-wrap items-center justify-center gap-2.5">
-            <div className="inline-flex items-center gap-2 rounded-full border border-[var(--cl-border)] bg-[var(--cl-surface-strong)] px-4 py-1 font-mono text-xs text-[var(--cl-text)] backdrop-blur-sm">
-              <Sparkles className="h-3.5 w-3.5 text-[var(--cl-accent-pink)]" />
-              <span>Autonomous Repo Benchmark &amp; Validation Pipeline</span>
-            </div>
+    <section className="grid gap-4 xl:grid-cols-[minmax(0,1.65fr)_minmax(290px,1fr)]">
+      <DataCard title="Recently analyzed" subtitle="Your latest repository runs" action={<button type="button" onClick={() => onNavigate('history')} className="text-xs text-[var(--cl-accent)] hover:underline">View history</button>} className="overflow-hidden">
+        {isLoading ? <DashboardSkeleton rows={4}/> : recentRuns.length ? <div className="divide-y divide-[var(--cl-border)]">{recentRuns.map((item) => <div key={item.run_id} className="flex items-center gap-2 px-4 py-3 transition hover:bg-[var(--cl-surface-soft)]"><button type="button" onClick={() => onSelectRun(item, 'pipeline')} className="flex min-w-0 flex-1 items-center gap-3 text-left"><span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[var(--cl-surface-soft)] text-[var(--cl-accent-pink)]"><GitBranch className="h-4 w-4"/></span><span className="min-w-0 flex-1"><span className="block truncate text-sm font-semibold">{repoLabel(item)}</span><span className="mt-1 flex flex-wrap items-center gap-1.5 text-[11px] text-[var(--cl-text-muted)]">{item.analysis?.languages.slice(0, 3).map((language, index) => <span key={language.name} className="inline-flex items-center gap-1"><i className="h-1.5 w-1.5 rounded-full" style={{ background: GRAPH_PALETTE[index % GRAPH_PALETTE.length] }}/>{language.name}</span>)}<span>·</span><span>{Math.round(countRealBuiltPlacesFromRun(item) / 30 * 100)}% city</span></span></span><span className="hidden text-xs text-[var(--cl-text-muted)] sm:block">{relativeDate(runDate(item))}</span></button><StatusChip status={item.status}/><FavoriteButton active={favorites.includes(normalizeRepoKey(item.repo_url))} onClick={() => onToggleFavorite(item.repo_url)}/><button type="button" title="Open in World" aria-label={`View ${repoLabel(item)} in World`} onClick={() => { onSelectRun(item, 'pipeline'); onOpenWorld(); }} className="rounded p-1.5 text-[var(--cl-text-muted)] hover:text-[var(--cl-accent)]"><Globe2 className="h-4 w-4"/></button></div>)}</div> : <EmptyState title="No repositories analyzed yet" detail="Your latest runs will show up here."/>}
+      </DataCard>
+      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-1">
+        <DataCard title="Quick analyze" subtitle="Start a new repository pipeline"><form onSubmit={(event) => { event.preventDefault(); if (repoUrl.trim() && !isSubmitting) onStartAnalysis(repoUrl.trim(), 6); }} className="space-y-3 p-4"><label htmlFor="quick-analyze-url" className="sr-only">GitHub repository URL</label><input id="quick-analyze-url" type="url" required value={repoUrl} onChange={(event) => setRepoUrl(event.target.value)} placeholder="https://github.com/owner/repo" className="glow-input w-full rounded-lg border border-[var(--cl-border)] bg-[var(--cl-surface-soft)] px-3 py-2.5 font-mono text-xs text-[var(--cl-text)] placeholder:text-[var(--cl-text-muted)]"/><button type="submit" disabled={isSubmitting} className="glow-btn flex w-full items-center justify-center gap-2 rounded-lg px-3 py-2.5 text-sm font-semibold disabled:opacity-60"><Sparkles className="h-4 w-4"/>{isSubmitting ? 'Starting…' : 'Analyze repository'}<ArrowRight className="h-4 w-4"/></button>{error && <p role="alert" className="text-xs text-[var(--cl-danger)]">{error}</p>}</form></DataCard>
+        <DataCard title="This month so far" subtitle="Based on saved runs">{isLoading ? <DashboardSkeleton rows={4}/> : <div className="divide-y divide-[var(--cl-border)]">{([{ Icon: GitBranch, label: 'Repos analyzed', value: monthRuns.length }, { Icon: Layers3, label: 'Tasks generated', value: monthTasks }, { Icon: CheckCircle2, label: 'Solutions passing', value: monthResults.filter((result) => result.passed).length }, { Icon: ShieldCheck, label: 'Average reliability', value: averageReliability === null ? '—' : `${averageReliability.toFixed(1)}%` }]).map(({ Icon, label, value }) => <div key={label} className="flex items-center gap-2 px-4 py-2.5 text-xs"><Icon className="h-4 w-4 text-[var(--cl-text-muted)]"/><span className="flex-1 text-[var(--cl-text-secondary)]">{label}</span><strong className="font-mono text-[var(--cl-text)]">{value}</strong></div>)}</div>}</DataCard>
+      </div>
+    </section>
 
-            {onOpenWorld && (
-              <button
-                type="button"
-                onClick={onOpenWorld}
-                className="inline-flex items-center gap-1.5 rounded-full border border-[#7DE2DF]/60 bg-[#35ACBE]/20 px-4 py-1 font-mono text-xs font-semibold text-[#7DE2DF] backdrop-blur-sm transition hover:bg-[#35ACBE]/35"
-              >
-                <Globe2 className="h-3.5 w-3.5" />
-                <span>World ({worldCityCount})</span>
-              </button>
-            )}
-          </div>
+    <section className="grid gap-4 xl:grid-cols-[minmax(0,1.5fr)_minmax(280px,1fr)]">
+      <DataCard title="Needs attention" subtitle="Failed stages and validation results" className="overflow-hidden">{isLoading ? <DashboardSkeleton rows={3}/> : needsAttention.length ? <div className="overflow-x-auto"><table className="w-full min-w-[680px] text-left text-xs"><thead className="bg-[var(--cl-surface-soft)] text-[var(--cl-text-muted)]"><tr>{['Repository', 'Stage', 'Task', 'Reason', 'Status'].map((title) => <th key={title} className="px-3 py-2.5 font-medium">{title}</th>)}</tr></thead><tbody className="divide-y divide-[var(--cl-border)]">{needsAttention.map((item) => <tr key={item.key} className="hover:bg-[var(--cl-surface-soft)]"><td className="max-w-36 truncate px-3 py-3 font-medium">{repoLabel(item.run)}</td><td className="px-3 py-3">{item.stage}</td><td className="max-w-40 truncate px-3 py-3">{item.title}</td><td className="max-w-52 truncate px-3 py-3 text-[var(--cl-text-muted)]" title={item.reason}>{item.reason}</td><td className="px-3 py-3"><StatusChip status="failed"/></td></tr>)}</tbody></table></div> : <div className="flex items-center gap-3 px-4 py-7"><CheckCircle2 className="h-5 w-5 text-[var(--cl-accent)]"/><div><p className="text-sm font-semibold">Nothing needs attention</p><p className="mt-0.5 text-xs text-[var(--cl-text-muted)]">Failed stages and validations will be listed here.</p></div></div>}</DataCard>
+      <DataCard title="Language mix" subtitle="Weighted across analyzed repositories"><div className="p-4">{isLoading ? <DashboardSkeleton rows={3}/> : languageData.length ? <LanguageBar languages={languageData} colors={GRAPH_PALETTE}/> : <EmptyState title="No language data yet" detail="Analyze a repository to see its detected languages."/>}</div></DataCard>
+    </section>
 
-          <h1 className="font-sans text-3xl font-bold tracking-tight text-[var(--cl-text)] sm:text-5xl lg:text-[52px] lg:leading-[1.08]">
-            Inspect any codebase with{' '}
-            <span className="font-mono">
-              <span className="text-[var(--cl-text)]">Code</span>
-              <span className="text-[var(--cl-accent-pink)]">Lenz</span>
-            </span>
-          </h1>
-          <p className="mx-auto mt-3 max-w-3xl text-sm leading-relaxed text-[var(--cl-text-secondary)] sm:text-base lg:text-lg">
-            Analyze GitHub repositories, synthesize coding tasks, generate solutions and
-            independent tests, and verify everything in an isolated sandbox.
-          </p>
+    <section className="grid gap-4 xl:grid-cols-2">
+      <ChartCard title="Reliability trend" subtitle="Report reliability by run" status={trendRuns.length ? (trendRuns.reduce((n, item) => n + item.reliability, 0) / trendRuns.length >= 70 ? 'done' : 'failed') : undefined}><div className="mb-2 flex justify-end"><label className="sr-only" htmlFor="trend-range">Reliability range</label><select id="trend-range" value={range} onChange={(event) => setRange(event.target.value as '7' | '30' | 'all')} className="rounded-md border border-[var(--cl-border)] bg-[var(--cl-surface-strong)] px-2 py-1 text-xs text-[var(--cl-text)]"><option value="7">Last 7 days</option><option value="30">Last 30 days</option><option value="all">All time</option></select></div>{isLoading ? <DashboardSkeleton rows={4}/> : trendRuns.length ? <div className="h-52 w-full"><ResponsiveContainer width="100%" height="100%"><AreaChart data={trendRuns}><defs><linearGradient id="reliabilityFill" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor="var(--cl-accent)" stopOpacity={0.38}/><stop offset="100%" stopColor="var(--cl-accent)" stopOpacity={0.02}/></linearGradient></defs><CartesianGrid stroke="var(--cl-border)" strokeDasharray="3 3"/><XAxis dataKey="date" tick={{ fill: 'var(--cl-text-muted)', fontSize: 10 }}/><YAxis domain={[0, 100]} tick={{ fill: 'var(--cl-text-muted)', fontSize: 10 }}/><Tooltip contentStyle={{ background: 'var(--cl-surface-strong)', borderColor: 'var(--cl-border)', color: 'var(--cl-text)' }}/><Area type="monotone" dataKey="reliability" stroke="var(--cl-accent-pink)" fill="url(#reliabilityFill)" strokeWidth={2}/></AreaChart></ResponsiveContainer></div> : <EmptyState title="No reliability history" detail="Completed reports with dates will appear here."/>}</ChartCard>
+      <ChartCard title="Pass / fail by run" subtitle="Validation task outcomes" status={trendRuns.length && trendRuns.reduce((n, item) => n + item.pass + item.fail, 0) ? (trendRuns.reduce((n, item) => n + item.pass, 0) / trendRuns.reduce((n, item) => n + item.pass + item.fail, 0) >= 0.7 ? 'done' : 'failed') : undefined}>{isLoading ? <DashboardSkeleton rows={4}/> : trendRuns.length ? <div className="h-60 w-full"><ResponsiveContainer width="100%" height="100%"><BarChart data={trendRuns}><CartesianGrid stroke="var(--cl-border)" strokeDasharray="3 3"/><XAxis dataKey="date" tick={{ fill: 'var(--cl-text-muted)', fontSize: 10 }}/><YAxis allowDecimals={false} tick={{ fill: 'var(--cl-text-muted)', fontSize: 10 }}/><Tooltip contentStyle={{ background: 'var(--cl-surface-strong)', borderColor: 'var(--cl-border)', color: 'var(--cl-text)' }}/><Bar dataKey="pass" stackId="outcomes" fill="var(--cl-accent)"/><Bar dataKey="fail" stackId="outcomes" fill="var(--cl-danger)"/></BarChart></ResponsiveContainer></div> : <EmptyState title="No validation outcomes yet" detail="Run a pipeline with validation to populate this chart."/>}</ChartCard>
+    </section>
 
-          <form
-            onSubmit={handleSubmit}
-            className="cl-card-strong mx-auto mt-5 flex max-w-3xl flex-col gap-2.5 rounded-xl p-2.5 sm:flex-row"
-          >
-            <div className="relative flex-1">
-              <GitBranch className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--cl-accent-pink)]" />
-              <input
-                type="url"
-                required
-                value={repoUrl}
-                onChange={(e) => setRepoUrl(e.target.value)}
-                placeholder="https://github.com/owner/repository"
-                aria-label="GitHub Repository URL"
-                className="glow-input w-full rounded-lg border border-[var(--cl-border)] bg-[var(--cl-surface-soft)] py-3 pl-10 pr-4 font-mono text-sm text-[var(--cl-text)] placeholder:text-[var(--cl-text-muted)] sm:text-base"
-              />
-            </div>
-
-            <div className="flex items-center justify-between gap-2 sm:justify-start">
-              <div
-                className="flex items-center rounded-lg border border-[var(--cl-border)] bg-[var(--cl-surface-soft)] p-1 font-mono text-xs sm:text-sm"
-                title="Number of benchmark tasks to generate"
-              >
-                {TASK_COUNTS.map((count) => (
-                  <button
-                    key={count}
-                    type="button"
-                    onClick={() => setNumTasks(count)}
-                    className={`rounded-md px-2.5 py-2 transition ${
-                      numTasks === count
-                        ? 'bg-[var(--cl-accent)] font-semibold text-white'
-                        : 'text-[var(--cl-text-muted)] hover:text-[var(--cl-text)]'
-                    }`}
-                  >
-                    {count}t
-                  </button>
-                ))}
-              </div>
-
-              <button
-                type="submit"
-                disabled={isSubmitting}
-                className="glow-btn inline-flex flex-1 items-center justify-center gap-2 rounded-lg px-6 py-3 font-mono text-sm font-semibold active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-60 sm:flex-none sm:text-base"
-              >
-                <span>{isSubmitting ? 'Starting...' : 'Analyze with CodeLenz'}</span>
-                <ArrowRight className="h-4 w-4" />
-              </button>
-            </div>
-          </form>
-
-          {error && (
-            <p className="mx-auto mt-2.5 max-w-3xl rounded-lg border border-rose-500/50 bg-rose-500/15 px-4 py-2 font-mono text-xs text-[var(--cl-danger)]">
-              {error}
-            </p>
-          )}
-
-          <div className="mt-3.5 flex flex-wrap items-center justify-center gap-2 text-xs text-[var(--cl-text-secondary)] sm:text-sm">
-            <span className="font-mono">Try:</span>
-            {SAMPLE_REPOS.map((sample) => (
-              <button
-                key={sample}
-                type="button"
-                onClick={() => setRepoUrl(sample)}
-                className={`rounded-md border px-3 py-1 font-mono text-xs transition ${
-                  repoUrl === sample
-                    ? 'border-[var(--cl-border-strong)] bg-[var(--cl-surface-strong)] font-semibold text-[var(--cl-text)]'
-                    : 'border-[var(--cl-border)] bg-[var(--cl-surface-soft)] text-[var(--cl-text-secondary)] hover:border-[var(--cl-border-strong)] hover:text-[var(--cl-text)]'
-                }`}
-              >
-                {sample.replace('https://github.com/', '')}
-              </button>
-            ))}
-          </div>
-        </div>
-      </section>
-
-      {/* Interactive Architecture Highlights (compact height so they never clip off bottom) */}
-      <section className="grid shrink-0 gap-4 md:grid-cols-3">
-        {HIGHLIGHTS.map(({ id, icon: Icon, title, description, preview }) => {
-          const selected = activeCard === id;
-          return (
-            <button
-              key={id}
-              type="button"
-              onClick={() => setActiveCard(id)}
-              className={`cl-card rounded-xl p-4 text-left transition duration-200 hover:-translate-y-0.5 ${
-                selected ? 'glow-stage-active' : 'hover:border-[var(--cl-border-strong)]'
-              }`}
-            >
-              <div className="flex items-center justify-between">
-                <Icon className="h-5 w-5 text-[var(--cl-accent-pink)]" />
-                {selected && (
-                  <span className="font-mono text-[11px] uppercase tracking-wider text-[var(--cl-accent-pink)]">
-                    ● Active
-                  </span>
-                )}
-              </div>
-              <h2 className="mt-2 font-mono text-base font-semibold text-[var(--cl-text)] sm:text-lg">
-                {title}
-              </h2>
-              <p className="mt-1 text-xs leading-snug text-[var(--cl-text-secondary)] sm:text-sm">
-                {description}
-              </p>
-              <p className="mt-2 border-t border-[var(--cl-border)] pt-2 font-mono text-xs text-[var(--cl-accent)]">
-                &gt; {preview}
-              </p>
-            </button>
-          );
-        })}
-      </section>
-    </div>
-  );
+    <DataCard title="World progress" subtitle="Cities built from analyzed repositories" action={<button type="button" onClick={onOpenWorld} className="dashboard-button">Open World <ExternalLink className="h-3.5 w-3.5"/></button>}><div className="flex items-center gap-4 p-4"><Globe2 className="h-8 w-8 text-[var(--cl-accent-pink)]"/><div className="min-w-0 flex-1"><div className="flex items-center justify-between text-xs"><span className="text-[var(--cl-text-secondary)]">Cities built</span><span className="font-mono font-semibold">{worldProgress}/50</span></div><div className="mt-2 h-2 overflow-hidden rounded-full bg-[var(--cl-track)]"><div className="h-full rounded-full bg-[var(--cl-accent-pink)] transition-all" style={{ width: `${worldProgress / 50 * 100}%` }}/></div></div><button type="button" onClick={onOpenWorld} className="glow-btn rounded-lg px-3 py-2 text-xs">Explore</button></div></DataCard>
+  </div>;
 };
+
+const EmptyState: React.FC<{ title: string; detail: string }> = ({ title, detail }) => <div className="flex min-h-28 flex-col items-center justify-center px-4 py-6 text-center"><AlertTriangle className="h-5 w-5 text-[var(--cl-text-muted)]"/><p className="mt-2 text-sm font-medium text-[var(--cl-text)]">{title}</p><p className="mt-1 text-xs text-[var(--cl-text-muted)]">{detail}</p></div>;
