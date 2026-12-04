@@ -1,8 +1,14 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" fill="none">
-  <rect width="128" height="128" rx="26" fill="#0a013e"/>
-  <circle cx="56" cy="54" r="32" stroke="#00ff9c" stroke-width="9"/>
-  <path d="M79 78L105 106" stroke="#00ff9c" stroke-width="10" stroke-linecap="round"/>
-  <path d="M46 43L34 54L46 65" stroke="#00ff9c" stroke-width="7.5" stroke-linecap="round" stroke-linejoin="round"/>
-  <path d="M66 43L78 54L66 65" stroke="#00ff9c" stroke-width="7.5" stroke-linecap="round" stroke-linejoin="round"/>
-  <path d="M60 40L52 68" stroke="#00ff9c" stroke-width="7" stroke-linecap="round"/>
+  <defs>
+    <filter id="coldGlow" x="-25%" y="-25%" width="150%" height="150%">
+      <feDropShadow dx="0" dy="0" stdDeviation="3.5" flood-color="#7DE2DF" flood-opacity="0.75"/>
+    </filter>
+  </defs>
+  <g filter="url(#coldGlow)">
+    <path d="M80 78L108 106" stroke="#35ACBE" stroke-width="13" stroke-linecap="round"/>
+    <circle cx="55" cy="55" r="35" fill="#1A1D2E" stroke="#7DE2DF" stroke-width="8"/>
+  </g>
+  <path d="M44 45L32 55L44 65" stroke="#F9FAFB" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M66 45L78 55L66 65" stroke="#F9FAFB" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M59 42L51 68" stroke="#F9FAFB" stroke-width="5.5" stroke-linecap="round"/>
 </svg>

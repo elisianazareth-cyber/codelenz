@@ -62,40 +62,44 @@ export const HomePage: React.FC<HomePageProps> = ({
   return (
     <div className="flex h-full min-h-0 flex-1 flex-col justify-between gap-4">
       {/* Hero section stretching full width & remaining height inside window */}
-      <section className="relative flex min-h-0 flex-1 items-center overflow-hidden rounded-2xl border border-white/15 shadow-2xl">
+      <section className="cl-card relative flex min-h-0 flex-1 items-center overflow-hidden rounded-2xl">
+        {/* Cold Blue + Laguna ambient gradient backdrop */}
         <div
-          className="absolute inset-0 bg-cover bg-center bg-no-repeat"
-          style={{ backgroundImage: "url('/codelenz-logo-bg.png')" }}
+          className="absolute inset-0"
+          style={{
+            background:
+              'radial-gradient(700px circle at 20% 25%, rgba(125,226,223,0.22), transparent 60%), radial-gradient(650px circle at 80% 75%, rgba(53,172,190,0.24), transparent 60%)',
+          }}
         />
         <div
           className="absolute inset-0"
-          style={{ backgroundColor: 'rgba(10, 1, 62, 0.55)' }}
+          style={{ background: 'var(--cl-hero-overlay)' }}
         />
 
         <div className="relative z-10 mx-auto w-full max-w-5xl px-6 py-6 text-center sm:px-10 sm:py-8">
-          <div className="mb-3 inline-flex items-center gap-2 rounded-full border border-white/20 bg-[#0a013e]/80 px-4 py-1 font-mono text-xs text-white/90 backdrop-blur-sm">
-            <Sparkles className="h-3.5 w-3.5 text-[#00ff9c]" />
+          <div className="mb-3 inline-flex items-center gap-2 rounded-full border border-[var(--cl-border)] bg-[var(--cl-surface-strong)] px-4 py-1 font-mono text-xs text-[var(--cl-text)] backdrop-blur-sm">
+            <Sparkles className="h-3.5 w-3.5 text-[var(--cl-accent-pink)]" />
             <span>Autonomous Repo Benchmark &amp; Validation Pipeline</span>
           </div>
 
-          <h1 className="font-sans text-3xl font-bold tracking-tight text-white sm:text-5xl lg:text-[52px] lg:leading-[1.08]">
+          <h1 className="font-sans text-3xl font-bold tracking-tight text-[var(--cl-text)] sm:text-5xl lg:text-[52px] lg:leading-[1.08]">
             Inspect any codebase with{' '}
             <span className="font-mono">
-              <span className="text-white">Code</span>
-              <span className="text-[#00ff9c]">Lenz</span>
+              <span className="text-[var(--cl-text)]">Code</span>
+              <span className="text-[var(--cl-accent-pink)]">Lenz</span>
             </span>
           </h1>
-          <p className="mx-auto mt-3 max-w-3xl text-sm leading-relaxed text-[#e6e8ff]/90 sm:text-base lg:text-lg">
+          <p className="mx-auto mt-3 max-w-3xl text-sm leading-relaxed text-[var(--cl-text-secondary)] sm:text-base lg:text-lg">
             Analyze GitHub repositories, synthesize coding tasks, generate solutions and
             independent tests, and verify everything in an isolated sandbox.
           </p>
 
           <form
             onSubmit={handleSubmit}
-            className="mx-auto mt-5 flex max-w-3xl flex-col gap-2.5 rounded-xl border border-white/15 bg-[#0a013e]/85 p-2.5 backdrop-blur-md sm:flex-row"
+            className="cl-card-strong mx-auto mt-5 flex max-w-3xl flex-col gap-2.5 rounded-xl p-2.5 sm:flex-row"
           >
             <div className="relative flex-1">
-              <GitBranch className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#00ff9c]" />
+              <GitBranch className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--cl-accent-pink)]" />
               <input
                 type="url"
                 required
@@ -103,13 +107,13 @@ export const HomePage: React.FC<HomePageProps> = ({
                 onChange={(e) => setRepoUrl(e.target.value)}
                 placeholder="https://github.com/owner/repository"
                 aria-label="GitHub Repository URL"
-                className="glow-input w-full rounded-lg border border-white/15 bg-[#120a52]/90 py-3 pl-10 pr-4 font-mono text-sm text-white placeholder:text-white/40 sm:text-base"
+                className="glow-input w-full rounded-lg border border-[var(--cl-border)] bg-[var(--cl-surface-soft)] py-3 pl-10 pr-4 font-mono text-sm text-[var(--cl-text)] placeholder:text-[var(--cl-text-muted)] sm:text-base"
               />
             </div>
 
             <div className="flex items-center justify-between gap-2 sm:justify-start">
               <div
-                className="flex items-center rounded-lg border border-white/15 bg-[#120a52]/90 p-1 font-mono text-xs sm:text-sm"
+                className="flex items-center rounded-lg border border-[var(--cl-border)] bg-[var(--cl-surface-soft)] p-1 font-mono text-xs sm:text-sm"
                 title="Number of benchmark tasks to generate"
               >
                 {TASK_COUNTS.map((count) => (
@@ -119,8 +123,8 @@ export const HomePage: React.FC<HomePageProps> = ({
                     onClick={() => setNumTasks(count)}
                     className={`rounded-md px-2.5 py-2 transition ${
                       numTasks === count
-                        ? 'bg-white/15 font-semibold text-white'
-                        : 'text-white/55 hover:text-white'
+                        ? 'bg-[var(--cl-accent)] font-semibold text-white'
+                        : 'text-[var(--cl-text-muted)] hover:text-[var(--cl-text)]'
                     }`}
                   >
                     {count}t
@@ -131,7 +135,7 @@ export const HomePage: React.FC<HomePageProps> = ({
               <button
                 type="submit"
                 disabled={isSubmitting}
-                className="glow-btn inline-flex flex-1 items-center justify-center gap-2 rounded-lg bg-[#1668ff] px-6 py-3 font-mono text-sm font-semibold text-white hover:bg-[#2575ff] active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-60 sm:flex-none sm:text-base"
+                className="glow-btn inline-flex flex-1 items-center justify-center gap-2 rounded-lg px-6 py-3 font-mono text-sm font-semibold active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-60 sm:flex-none sm:text-base"
               >
                 <span>{isSubmitting ? 'Starting...' : 'Analyze with CodeLenz'}</span>
                 <ArrowRight className="h-4 w-4" />
@@ -140,12 +144,12 @@ export const HomePage: React.FC<HomePageProps> = ({
           </form>
 
           {error && (
-            <p className="mx-auto mt-2.5 max-w-3xl rounded-lg border border-[#ff4d5e]/50 bg-[#ff4d5e]/15 px-4 py-2 font-mono text-xs text-[#ff4d5e]">
+            <p className="mx-auto mt-2.5 max-w-3xl rounded-lg border border-rose-500/50 bg-rose-500/15 px-4 py-2 font-mono text-xs text-[var(--cl-danger)]">
               {error}
             </p>
           )}
 
-          <div className="mt-3.5 flex flex-wrap items-center justify-center gap-2 text-xs text-white/75 sm:text-sm">
+          <div className="mt-3.5 flex flex-wrap items-center justify-center gap-2 text-xs text-[var(--cl-text-secondary)] sm:text-sm">
             <span className="font-mono">Try:</span>
             {SAMPLE_REPOS.map((sample) => (
               <button
@@ -154,8 +158,8 @@ export const HomePage: React.FC<HomePageProps> = ({
                 onClick={() => setRepoUrl(sample)}
                 className={`rounded-md border px-3 py-1 font-mono text-xs transition ${
                   repoUrl === sample
-                    ? 'border-white/40 bg-white/15 text-white'
-                    : 'border-white/15 bg-[#120a52]/75 text-white/80 hover:border-white/35 hover:text-white'
+                    ? 'border-[var(--cl-border-strong)] bg-[var(--cl-surface-strong)] font-semibold text-[var(--cl-text)]'
+                    : 'border-[var(--cl-border)] bg-[var(--cl-surface-soft)] text-[var(--cl-text-secondary)] hover:border-[var(--cl-border-strong)] hover:text-[var(--cl-text)]'
                 }`}
               >
                 {sample.replace('https://github.com/', '')}
@@ -174,27 +178,25 @@ export const HomePage: React.FC<HomePageProps> = ({
               key={id}
               type="button"
               onClick={() => setActiveCard(id)}
-              className={`rounded-xl border p-4 text-left transition duration-200 hover:-translate-y-0.5 ${
-                selected
-                  ? 'border-[#3b82f6]/70 bg-[#120a52] shadow-[0_12px_32px_rgba(22,104,255,0.16)]'
-                  : 'border-white/10 bg-[#120a52]/70 hover:border-white/25'
+              className={`cl-card rounded-xl p-4 text-left transition duration-200 hover:-translate-y-0.5 ${
+                selected ? 'glow-stage-active' : 'hover:border-[var(--cl-border-strong)]'
               }`}
             >
               <div className="flex items-center justify-between">
-                <Icon className="h-5 w-5 text-[#00ff9c]" />
+                <Icon className="h-5 w-5 text-[var(--cl-accent-pink)]" />
                 {selected && (
-                  <span className="font-mono text-[11px] uppercase tracking-wider text-[#00ff9c]">
+                  <span className="font-mono text-[11px] uppercase tracking-wider text-[var(--cl-accent-pink)]">
                     ● Active
                   </span>
                 )}
               </div>
-              <h2 className="mt-2 font-mono text-base font-semibold text-white sm:text-lg">
+              <h2 className="mt-2 font-mono text-base font-semibold text-[var(--cl-text)] sm:text-lg">
                 {title}
               </h2>
-              <p className="mt-1 text-xs leading-snug text-[#e6e8ff]/75 sm:text-sm">
+              <p className="mt-1 text-xs leading-snug text-[var(--cl-text-secondary)] sm:text-sm">
                 {description}
               </p>
-              <p className="mt-2 border-t border-white/10 pt-2 font-mono text-xs text-[#93c5fd]">
+              <p className="mt-2 border-t border-[var(--cl-border)] pt-2 font-mono text-xs text-[var(--cl-accent)]">
                 &gt; {preview}
               </p>
             </button>

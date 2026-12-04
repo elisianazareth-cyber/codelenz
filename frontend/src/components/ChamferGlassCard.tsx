@@ -1,4 +1,5 @@
 import React, { useEffect, useId, useRef, useState } from 'react';
+import { useTheme } from '../context/ThemeContext';
 
 interface ChamferGlassCardProps {
   children: React.ReactNode;
@@ -13,6 +14,7 @@ export const ChamferGlassCard: React.FC<ChamferGlassCardProps> = ({
   children,
   className = '',
 }) => {
+  const { isDark } = useTheme();
   const containerRef = useRef<HTMLDivElement>(null);
   const [size, setSize] = useState({ width: 520, height: 600 });
   const clipId = useId().replace(/:/g, '');
@@ -68,13 +70,17 @@ export const ChamferGlassCard: React.FC<ChamferGlassCardProps> = ({
 
       {/* Clipped frosted-glass body */}
       <div
-        className="relative px-6 py-6 shadow-[0_24px_80px_rgba(0,0,0,0.65)] sm:px-9 sm:py-7"
+        className="relative px-6 py-6 sm:px-9 sm:py-7"
         style={{
           clipPath: `url(#${clipId})`,
           backdropFilter: 'blur(20px)',
           WebkitBackdropFilter: 'blur(20px)',
-          background:
-            'linear-gradient(160deg, rgba(255,255,255,0.10) 0%, rgba(255,255,255,0.06) 45%, rgba(8,10,32,0.72) 100%)',
+          boxShadow: isDark
+            ? '0 24px 80px rgba(8, 10, 20, 0.72)'
+            : '0 24px 60px rgba(26, 29, 46, 0.12)',
+          background: isDark
+            ? 'linear-gradient(160deg, rgba(125,226,223,0.12) 0%, rgba(53,172,190,0.08) 42%, rgba(26,29,46,0.88) 100%)'
+            : 'linear-gradient(160deg, rgba(255,255,255,0.92) 0%, rgba(249,250,251,0.86) 55%, rgba(125,226,223,0.22) 100%)',
         }}
       >
         {children}
@@ -89,9 +95,9 @@ export const ChamferGlassCard: React.FC<ChamferGlassCardProps> = ({
       >
         <defs>
           <linearGradient id={`${clipId}-stroke`} x1="0" y1="0" x2={w} y2={h} gradientUnits="userSpaceOnUse">
-            <stop offset="0%" stopColor="rgba(255,255,255,0.34)" />
-            <stop offset="50%" stopColor="rgba(255,255,255,0.16)" />
-            <stop offset="100%" stopColor="rgba(255,255,255,0.08)" />
+            <stop offset="0%" stopColor={isDark ? 'rgba(125,226,223,0.42)' : 'rgba(53,172,190,0.36)'} />
+            <stop offset="50%" stopColor={isDark ? 'rgba(53,172,190,0.24)' : 'rgba(26,29,46,0.14)'} />
+            <stop offset="100%" stopColor={isDark ? 'rgba(249,250,251,0.14)' : 'rgba(125,226,223,0.40)'} />
           </linearGradient>
         </defs>
         <path

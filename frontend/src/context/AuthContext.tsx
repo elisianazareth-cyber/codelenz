@@ -19,11 +19,34 @@ interface AuthContextValue {
 const AuthContext = createContext<AuthContextValue | undefined>(undefined);
 
 const STORAGE_KEY = 'codelenz_session_user';
+const PROFILES_KEY = 'codelenz_saved_profiles';
 
 function formatFriendlyName(raw: string): string {
   const cleaned = raw.trim().replace(/^@+/, '');
   if (!cleaned) return 'Developer';
   return cleaned;
+}
+
+function saveProfileName(email: string, name: string): void {
+  try {
+    const raw = window.localStorage.getItem(PROFILES_KEY);
+    const profiles: Record<string, string> = raw ? JSON.parse(raw) : {};
+    profiles[email.trim().toLowerCase()] = name;
+    window.localStorage.setItem(PROFILES_KEY, JSON.stringify(profiles));
+  } catch {
+    // Ignore storage errors
+  }
+}
+
+function getSavedProfileName(email: string): string | null {
+  try {
+    const raw = window.localStorage.getItem(PROFILES_KEY);
+    if (!raw) return null;
+    const profiles: Record<string, string> = JSON.parse(raw);
+    return profiles[email.trim().toLowerCase()] ?? null;
+  } catch {
+    return null;
+  }
 }
 
 function readStoredUser(): AuthUser | null {
@@ -61,11 +84,12 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     setLoading(true);
     try {
       await new Promise((r) => setTimeout(r, 250));
+      const savedName = getSavedProfileName(email);
       const fallbackName = email.split('@')[0] || 'Developer';
       persistUser({
         id: 'usr_local_1',
         email,
-        name: formatFriendlyName(displayName || fallbackName),
+        name: formatFriendlyName(displayName || savedName || fallbackName),
         provider: 'email',
       });
     } finally {
@@ -77,10 +101,12 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     setLoading(true);
     try {
       await new Promise((r) => setTimeout(r, 250));
+      const friendlyName = formatFriendlyName(name || email.split('@')[0] || 'Developer');
+      saveProfileName(email, friendlyName);
       persistUser({
         id: 'usr_local_1',
         email,
-        name: formatFriendlyName(name || email.split('@')[0] || 'Developer'),
+        name: friendlyName,
         provider: 'email',
       });
     } finally {

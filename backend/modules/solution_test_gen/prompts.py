@@ -67,7 +67,9 @@ def build_tests_prompt(task: Task, framework: str) -> tuple[str, str]:
         "1. Test every acceptance criterion, including happy paths, edge cases, and invalid inputs.\n"
         "2. Every path MUST be relative (no leading '/', no drive letters, no '..').\n"
         "3. Provide complete, runnable test files without placeholders.\n"
-        "4. NEVER include markdown code fences (```) inside file contents."
+        "4. NEVER include markdown code fences (```) inside file contents.\n"
+        "5. For Python async tests under pytest, write synchronous 'def test_*()' functions that call "
+        "'asyncio.run(...)' instead of 'async def test_*' or '@pytest.mark.asyncio' so no external async plugin is needed."
     )
 
     user_prompt = (

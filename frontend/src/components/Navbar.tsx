@@ -1,6 +1,7 @@
 import React from 'react';
-import { Activity, BarChart3, Code2, Home, ListChecks, LogOut, User } from 'lucide-react';
+import { Activity, BarChart3, Code2, Home, ListChecks, LogOut, Moon, Sun, User } from 'lucide-react';
 import type { AuthUser } from '../context/AuthContext';
+import { useTheme } from '../context/ThemeContext';
 import type { AuthMode } from '../pages/AuthPage';
 import type { StageStatus } from '../types/api';
 import { StatusBadge } from './StatusBadge';
@@ -32,8 +33,16 @@ export const Navbar: React.FC<NavbarProps> = ({
   onOpenAuth,
   onLogout,
 }) => {
+  const { isDark, toggleTheme } = useTheme();
+
   return (
-    <header className="sticky top-0 z-30 shrink-0 border-b border-white/10 bg-[#0a013e]/85 backdrop-blur-md">
+    <header
+      className="sticky top-0 z-30 shrink-0 border-b backdrop-blur-md transition-colors"
+      style={{
+        backgroundColor: 'var(--cl-nav-bg)',
+        borderColor: 'var(--cl-border)',
+      }}
+    >
       <div className="flex w-full items-center justify-between gap-4 px-5 py-3 sm:px-8 lg:px-12">
         <button
           type="button"
@@ -43,14 +52,14 @@ export const Navbar: React.FC<NavbarProps> = ({
           <img
             src="/codelenz-logo.svg"
             alt="CodeLenz"
-            className="h-9 w-9 rounded-lg border border-white/15 bg-[#120a52] p-1"
+            className="h-9 w-9 rounded-lg object-contain"
           />
           <div>
             <span className="font-mono text-lg font-bold tracking-tight">
-              <span className="text-white">Code</span>
-              <span className="text-[#00ff9c]">Lenz</span>
+              <span className="text-[var(--cl-text)]">Code</span>
+              <span className="text-[var(--cl-accent-pink)]">Lenz</span>
             </span>
-            <p className="hidden text-[11px] text-[#e6e8ff]/60 sm:block">
+            <p className="hidden text-[11px] text-[var(--cl-text-muted)] sm:block">
               Repo Intelligence &amp; Validation
             </p>
           </div>
@@ -66,28 +75,52 @@ export const Navbar: React.FC<NavbarProps> = ({
                 onClick={() => onNavigate(id)}
                 className={`flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium transition sm:text-sm ${
                   isActive
-                    ? 'border-white/25 bg-white/10 text-white'
-                    : 'border-transparent text-[#e6e8ff]/70 hover:border-white/10 hover:bg-white/[0.05] hover:text-white'
+                    ? 'border-[var(--cl-border-strong)] bg-[var(--cl-surface-soft)] text-[var(--cl-text)] shadow-sm'
+                    : 'border-transparent text-[var(--cl-text-secondary)] hover:border-[var(--cl-border)] hover:bg-[var(--cl-surface-soft)] hover:text-[var(--cl-text)]'
                 }`}
               >
-                <Icon className={`h-4 w-4 ${isActive ? 'text-[#00ff9c]' : ''}`} />
+                <Icon
+                  className={`h-4 w-4 ${
+                    isActive ? 'text-[var(--cl-accent-pink)]' : ''
+                  }`}
+                />
                 <span>{label}</span>
               </button>
             );
           })}
         </nav>
 
-        <div className="flex items-center gap-2.5">
+        <div className="flex items-center gap-2">
           {pipelineStatus && (
             <div className="hidden lg:block">
               <StatusBadge status={pipelineStatus} label={pipelineStatus} />
             </div>
           )}
 
+          <button
+            type="button"
+            onClick={toggleTheme}
+            aria-label={isDark ? 'Switch to light mode' : 'Switch to dark mode'}
+            title={isDark ? 'Switch to light mode' : 'Switch to dark mode'}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--cl-border)] bg-[var(--cl-surface-soft)] px-2.5 py-1.5 font-mono text-xs font-medium text-[var(--cl-text)] transition hover:border-[var(--cl-border-strong)]"
+          >
+            {isDark ? (
+              <>
+                <Sun className="h-3.5 w-3.5 text-[#7DE2DF]" />
+                <span className="hidden md:inline">Light</span>
+              </>
+            ) : (
+              <>
+                <Moon className="h-3.5 w-3.5 text-[#1A1D2E]" />
+                <span className="hidden md:inline">Dark</span>
+              </>
+            )}
+          </button>
+
           {user ? (
             <div className="flex items-center gap-2">
-              <span className="hidden items-center gap-1.5 rounded-lg border border-white/15 bg-white/[0.05] px-3 py-1.5 font-mono text-xs text-white/90 sm:inline-flex">
-                <User className="h-3.5 w-3.5 text-[#00ff9c]" />
+              <span className="hidden items-center gap-1.5 rounded-lg border border-[var(--cl-border)] bg-[var(--cl-surface-soft)] px-3 py-1.5 font-mono text-xs text-[var(--cl-text)] sm:inline-flex">
+                <User className="h-3.5 w-3.5 text-[var(--cl-accent-pink)]" />
                 <span>{user.provider === 'github' ? `@${user.name}` : user.name}</span>
               </span>
               {onLogout && (
@@ -95,7 +128,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                   type="button"
                   onClick={onLogout}
                   title="Sign out"
-                  className="inline-flex items-center gap-1 rounded-lg border border-white/15 bg-white/[0.04] px-2.5 py-1.5 font-mono text-xs text-white/80 transition hover:border-white/30 hover:text-white"
+                  className="inline-flex items-center gap-1 rounded-lg border border-[var(--cl-border)] bg-[var(--cl-surface-soft)] px-2.5 py-1.5 font-mono text-xs text-[var(--cl-text-secondary)] transition hover:border-[var(--cl-border-strong)] hover:text-[var(--cl-text)]"
                 >
                   <LogOut className="h-3.5 w-3.5" />
                   <span className="hidden sm:inline">Sign out</span>
@@ -108,14 +141,14 @@ export const Navbar: React.FC<NavbarProps> = ({
                 <button
                   type="button"
                   onClick={() => onOpenAuth('login')}
-                  className="rounded-lg border border-white/15 bg-white/[0.04] px-3 py-1.5 font-mono text-xs font-medium text-white/85 transition hover:border-white/30 hover:bg-white/[0.08]"
+                  className="rounded-lg border border-[var(--cl-border)] bg-[var(--cl-surface-soft)] px-3 py-1.5 font-mono text-xs font-medium text-[var(--cl-text)] transition hover:border-[var(--cl-border-strong)]"
                 >
                   Log in
                 </button>
                 <button
                   type="button"
                   onClick={() => onOpenAuth('signup')}
-                  className="rounded-lg bg-[#1668ff] px-3 py-1.5 font-mono text-xs font-semibold text-white transition hover:bg-[#2575ff]"
+                  className="glow-btn rounded-lg px-3 py-1.5 font-mono text-xs font-semibold"
                 >
                   Sign up
                 </button>

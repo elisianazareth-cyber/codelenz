@@ -258,4 +258,22 @@ def test_mock_fallback_when_no_api_key(monkeypatch: pytest.MonkeyPatch) -> None:
     assert sol.task_id == "task-002"
     assert suite.task_id == "task-002"
     assert suite.framework == "jest"
+    assert "sanitizePayload" in suite.files[0].content
+
+
+def test_mock_async_python_task_uses_sync_asyncio_run(monkeypatch: pytest.MonkeyPatch) -> None:
+    for key in (
+        "LLM_API_KEY",
+        "OPENAI_API_KEY",
+        "GEMINI_API_KEY",
+        "GOOGLE_API_KEY",
+        "ANTHROPIC_API_KEY",
+    ):
+        monkeypatch.delenv(key, raising=False)
+
+    suite = generate_tests(_make_task("Python", task_id="task-003"))
+    content = suite.files[0].content
+    assert suite.framework == "pytest"
+    assert "asyncio.run(" in content
+    assert "@pytest.mark.asyncio" not in content
 

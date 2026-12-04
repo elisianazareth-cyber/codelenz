@@ -11,11 +11,11 @@
   },
   {
     "task_id": "task-002",
-    "framework": "vitest",
+    "framework": "jest",
     "files": [
       {
         "path": "sanitizer.test.ts",
-        "content": "import { describe, expect, it } from 'vitest';\nimport { PayloadValidationError, sanitizePayload } from './sanitizer';\n\ndescribe('sanitizePayload', () => {\n  it('trims strings and strips undeclared keys', () => {\n    const clean = sanitizePayload(\n      { name: '  CodeLenz  ', count: 3, extra: 'drop-me' },\n      { name: { type: 'string', required: true }, count: { type: 'number' } }\n    );\n    expect(clean).toEqual({ name: 'CodeLenz', count: 3 });\n  });\n\n  it('throws PayloadValidationError when required field is missing', () => {\n    expect(() =>\n      sanitizePayload({}, { name: { type: 'string', required: true } })\n    ).toThrow(PayloadValidationError);\n  });\n});\n"
+        "content": "import { PayloadValidationError, sanitizePayload } from './sanitizer';\n\ndescribe('sanitizePayload', () => {\n  it('trims strings and strips undeclared keys', () => {\n    const clean = sanitizePayload(\n      { name: '  CodeLenz  ', count: 3, extra: 'drop-me' },\n      { name: { type: 'string', required: true }, count: { type: 'number' } }\n    );\n    expect(clean).toEqual({ name: 'CodeLenz', count: 3 });\n  });\n\n  it('throws PayloadValidationError when required field is missing', () => {\n    expect(() =>\n      sanitizePayload({}, { name: { type: 'string', required: true } })\n    ).toThrow(PayloadValidationError);\n  });\n});\n"
       }
     ]
   },
@@ -25,7 +25,7 @@
     "files": [
       {
         "path": "test_webhook_dispatcher.py",
-        "content": "import pytest\nfrom webhook_dispatcher import DeliveryExhaustedError, WebhookDispatcher\n\n\n@pytest.mark.asyncio\nasync def test_deduplicates_by_idempotency_key():\n    calls = 0\n    async def sender(url, payload):\n        nonlocal calls\n        calls += 1\n        return 202\n\n    dispatcher = WebhookDispatcher(sender=sender)\n    assert await dispatcher.dispatch('evt-1', 'https://example.com', {}) is True\n    assert await dispatcher.dispatch('evt-1', 'https://example.com', {}) is True\n    assert calls == 1\n\n\n@pytest.mark.asyncio\nasync def test_exhausts_retries_on_5xx():\n    async def sender(url, payload):\n        return 503\n\n    dispatcher = WebhookDispatcher(sender=sender, max_retries=2, base_delay=0.001)\n    with pytest.raises(DeliveryExhaustedError):\n        await dispatcher.dispatch('evt-2', 'https://example.com', {})\n"
+        "content": "import asyncio\nimport pytest\nfrom webhook_dispatcher import DeliveryExhaustedError, WebhookDispatcher\n\n\ndef test_deduplicates_by_idempotency_key():\n    async def _run():\n        calls = 0\n\n        async def sender(url, payload):\n            nonlocal calls\n            calls += 1\n            return 202\n\n        dispatcher = WebhookDispatcher(sender=sender)\n        assert await dispatcher.dispatch('evt-1', 'https://example.com', {}) is True\n        assert await dispatcher.dispatch('evt-1', 'https://example.com', {}) is True\n        assert calls == 1\n\n    asyncio.run(_run())\n\n\ndef test_exhausts_retries_on_5xx():\n    async def _run():\n        async def sender(url, payload):\n            return 503\n\n        dispatcher = WebhookDispatcher(sender=sender, max_retries=2, base_delay=0.001)\n        with pytest.raises(DeliveryExhaustedError):\n            await dispatcher.dispatch('evt-2', 'https://example.com', {})\n\n    asyncio.run(_run())\n"
       }
     ]
   }

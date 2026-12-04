@@ -106,27 +106,25 @@ export const PipelineTerminal: React.FC = () => {
   }, [lineIndex, charIndex, pauseTick, lines]);
 
   return (
-    <div className="group relative h-full min-h-[380px] w-full overflow-hidden rounded-[28px] border border-white/15 bg-[#05010f] shadow-[0_24px_80px_rgba(0,0,0,0.7)] transition duration-300 hover:border-white/25 lg:min-h-[480px]">
-      {/* Faint binary-digit background using /codelenz-logo-bg.png at low opacity */}
+    <div className="cl-card group relative h-full min-h-[380px] w-full overflow-hidden rounded-[28px] transition duration-300 hover:border-[var(--cl-border-strong)] lg:min-h-[480px]">
+      {/* Dark Knight + Laguna + Cold Blue terminal surface */}
       <div
-        className="pointer-events-none absolute inset-0 bg-cover bg-center opacity-[0.08]"
-        style={{ backgroundImage: "url('/codelenz-logo-bg.png')" }}
-        aria-hidden="true"
-      />
-
-      <div
-        className="pointer-events-none absolute inset-0 bg-gradient-to-b from-[#05010f]/75 via-[#05010f]/55 to-[#05010f]/95"
+        className="pointer-events-none absolute inset-0"
+        style={{
+          background:
+            'radial-gradient(480px circle at 85% 15%, rgba(125,226,223,0.12), transparent 60%), linear-gradient(160deg, #1A1D2E 0%, #141827 55%, #122431 100%)',
+        }}
         aria-hidden="true"
       />
 
       <div className="relative z-10 flex h-full flex-col">
         {/* Interactive terminal header bar */}
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/10 px-5 py-3.5 sm:px-6">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#7DE2DF]/20 px-5 py-3.5 sm:px-6">
           <div className="flex items-center gap-2">
-            <span className="h-2.5 w-2.5 rounded-full bg-white/25" />
-            <span className="h-2.5 w-2.5 rounded-full bg-white/25" />
-            <span className="h-2.5 w-2.5 rounded-full bg-[#00ff9c]/80" />
-            <span className="ml-2 font-mono text-[11px] uppercase tracking-[0.16em] text-white/45">
+            <span className="h-2.5 w-2.5 rounded-full bg-[#F9FAFB]/35" />
+            <span className="h-2.5 w-2.5 rounded-full bg-[#35ACBE]/75" />
+            <span className="h-2.5 w-2.5 rounded-full bg-[#7DE2DF]" />
+            <span className="ml-2 font-mono text-[11px] uppercase tracking-[0.16em] text-[#F9FAFB]/55">
               codelenz · cli
             </span>
           </div>
@@ -139,8 +137,8 @@ export const PipelineTerminal: React.FC = () => {
                 onClick={() => restartAnimation(idx)}
                 className={`rounded-md border px-2 py-0.5 font-mono text-[10px] transition ${
                   idx === presetIndex
-                    ? 'border-white/30 bg-white/15 text-white'
-                    : 'border-white/10 bg-white/[0.03] text-white/50 hover:border-white/25 hover:text-white/85'
+                    ? 'border-[#7DE2DF]/65 bg-[#35ACBE]/25 text-[#F9FAFB]'
+                    : 'border-[#7DE2DF]/20 bg-[#1A1D2E]/60 text-[#7DE2DF]/75 hover:border-[#7DE2DF]/50 hover:text-[#F9FAFB]'
                 }`}
               >
                 {preset.label}
@@ -150,7 +148,7 @@ export const PipelineTerminal: React.FC = () => {
               type="button"
               onClick={() => restartAnimation(presetIndex)}
               title="Replay pipeline animation"
-              className="ml-1 rounded-md border border-white/10 bg-white/[0.03] p-1 text-white/55 transition hover:border-white/25 hover:text-white"
+              className="ml-1 rounded-md border border-[#7DE2DF]/20 bg-[#1A1D2E]/60 p-1 text-[#7DE2DF]/75 transition hover:border-[#7DE2DF]/50 hover:text-[#F9FAFB]"
             >
               <RotateCcw className="h-3 w-3" />
             </button>
@@ -160,7 +158,7 @@ export const PipelineTerminal: React.FC = () => {
         {/* Animated pipeline stdout */}
         <div className="flex flex-1 flex-col justify-between p-6 sm:p-8">
           <div className="space-y-4 font-mono text-xs leading-relaxed sm:text-sm">
-            <div className="text-white/45">
+            <div className="text-[#7DE2DF]/70">
               $ codelenz run {activePreset.url}
             </div>
 
@@ -179,7 +177,7 @@ export const PipelineTerminal: React.FC = () => {
                 >
                   <span
                     className={`shrink-0 font-bold ${
-                      item.isSuccess ? 'text-[#00ff9c]' : 'text-[#00ff9c]/85'
+                      item.isSuccess ? 'text-[#7DE2DF]' : 'text-[#35ACBE]'
                     }`}
                   >
                     {item.prefix}
@@ -187,13 +185,13 @@ export const PipelineTerminal: React.FC = () => {
                   <span
                     className={
                       item.isSuccess
-                        ? 'font-medium text-[#00ff9c]'
-                        : 'text-[#e6e8ff]/90'
+                        ? 'font-medium text-[#7DE2DF]'
+                        : 'text-[#F9FAFB]/90'
                     }
                   >
                     {visibleText}
                     {isCurrent && (
-                      <span className="ml-1 inline-block h-4 w-2 animate-pulse bg-[#00ff9c] align-middle" />
+                      <span className="ml-1 inline-block h-4 w-2 animate-pulse bg-[#7DE2DF] align-middle" />
                     )}
                   </span>
                 </div>
@@ -202,18 +200,18 @@ export const PipelineTerminal: React.FC = () => {
           </div>
 
           {/* Subtle pipeline telemetry footer */}
-          <div className="mt-8 grid grid-cols-3 gap-3 border-t border-white/10 pt-5 font-mono text-[11px]">
+          <div className="mt-8 grid grid-cols-3 gap-3 border-t border-[#7DE2DF]/20 pt-5 font-mono text-[11px]">
             <div>
-              <div className="text-white/40">SANDBOX</div>
-              <div className="mt-0.5 text-white/85">Isolated</div>
+              <div className="text-[#7DE2DF]/60">SANDBOX</div>
+              <div className="mt-0.5 text-[#F9FAFB]/90">Isolated</div>
             </div>
             <div>
-              <div className="text-white/40">TESTS</div>
-              <div className="mt-0.5 text-white/85">Criteria-Only</div>
+              <div className="text-[#7DE2DF]/60">TESTS</div>
+              <div className="mt-0.5 text-[#F9FAFB]/90">Criteria-Only</div>
             </div>
             <div>
-              <div className="text-white/40">RELIABILITY</div>
-              <div className="mt-0.5 text-[#00ff9c]">{activePreset.reliability}</div>
+              <div className="text-[#7DE2DF]/60">RELIABILITY</div>
+              <div className="mt-0.5 text-[#7DE2DF]">{activePreset.reliability}</div>
             </div>
           </div>
         </div>

@@ -21,12 +21,12 @@ export const CodeViewerPage: React.FC<CodeViewerPageProps> = ({
 }) => {
   if (tasks.length === 0) {
     return (
-      <div className="rounded-xl border border-[#1f1a6b] bg-[#120a52] p-10 text-center">
-        <Code2 className="mx-auto h-10 w-10 text-[#00ff9c]/70" />
-        <h2 className="mt-3 font-mono text-lg font-semibold text-[#e6e8ff]">
+      <div className="cl-card rounded-xl p-10 text-center">
+        <Code2 className="mx-auto h-10 w-10 text-[var(--cl-accent-pink)]" />
+        <h2 className="mt-3 font-mono text-lg font-semibold text-[var(--cl-text)]">
           No Solutions or Tests Available
         </h2>
-        <p className="mt-1 text-sm text-[#e6e8ff]/65">
+        <p className="mt-1 text-sm text-[var(--cl-text-secondary)]">
           Run the pipeline first to inspect generated solutions and independent test suites.
         </p>
       </div>
@@ -41,10 +41,10 @@ export const CodeViewerPage: React.FC<CodeViewerPageProps> = ({
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h1 className="font-mono text-xl font-bold text-[#e6e8ff]">
+          <h1 className="font-mono text-xl font-bold text-[var(--cl-text)]">
             Solution &amp; Test Viewer
           </h1>
-          <p className="text-sm text-[#e6e8ff]/70">
+          <p className="text-sm text-[var(--cl-text-secondary)]">
             Tests are generated strictly from acceptance criteria, independent of the solution.
           </p>
         </div>
@@ -59,8 +59,8 @@ export const CodeViewerPage: React.FC<CodeViewerPageProps> = ({
                 onClick={() => onSelectTask(task.id)}
                 className={`rounded-lg border px-3 py-1.5 font-mono text-xs transition ${
                   selected
-                    ? 'border-[#3b82f6] bg-[#1668ff] font-semibold text-white shadow-[0_6px_18px_rgba(22,104,255,0.3)]'
-                    : 'border-white/15 bg-[#120a52] text-[#e6e8ff]/80 hover:border-white/35 hover:text-white'
+                    ? 'glow-btn border-transparent font-semibold'
+                    : 'border-[var(--cl-border)] bg-[var(--cl-surface)] text-[var(--cl-text-secondary)] hover:border-[var(--cl-border-strong)] hover:text-[var(--cl-text)]'
                 }`}
               >
                 {task.id}: {task.title}
@@ -71,14 +71,14 @@ export const CodeViewerPage: React.FC<CodeViewerPageProps> = ({
       </div>
 
       {/* Selected task summary banner */}
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#1f1a6b] bg-[#120a52] px-5 py-3.5">
+      <div className="cl-card flex flex-wrap items-center justify-between gap-3 rounded-xl px-5 py-3.5">
         <div className="flex items-center gap-3">
-          <span className="font-mono text-sm font-semibold text-[#e6e8ff]">
+          <span className="font-mono text-sm font-semibold text-[var(--cl-text)]">
             {activeTask.title}
           </span>
           <StatusBadge status={activeTask.difficulty} />
         </div>
-        <div className="flex items-center gap-2 font-mono text-xs text-[#00ff9c]">
+        <div className="flex items-center gap-2 font-mono text-xs text-[var(--cl-accent-pink)]">
           <ShieldAlert className="h-4 w-4" />
           <span>Independent Test Isolation Enabled</span>
         </div>
@@ -88,12 +88,12 @@ export const CodeViewerPage: React.FC<CodeViewerPageProps> = ({
         {/* Solution Column */}
         <section className="space-y-3">
           <div className="flex items-center justify-between">
-            <h2 className="flex items-center gap-2 font-mono text-sm font-semibold text-[#e6e8ff]">
-              <Code2 className="h-4 w-4 text-[#00ff9c]" />
+            <h2 className="flex items-center gap-2 font-mono text-sm font-semibold text-[var(--cl-text)]">
+              <Code2 className="h-4 w-4 text-[var(--cl-accent)]" />
               <span>Generated Solution</span>
             </h2>
             {solution && (
-              <span className="font-mono text-xs text-[#e6e8ff]/65">
+              <span className="font-mono text-xs text-[var(--cl-text-muted)]">
                 {solution.language}
               </span>
             )}
@@ -109,7 +109,7 @@ export const CodeViewerPage: React.FC<CodeViewerPageProps> = ({
               />
             ))
           ) : (
-            <div className="rounded-xl border border-[#1f1a6b] bg-[#120a52] p-6 text-sm text-[#e6e8ff]/60">
+            <div className="cl-card rounded-xl p-6 text-sm text-[var(--cl-text-muted)]">
               Solution pending...
             </div>
           )}
@@ -118,12 +118,12 @@ export const CodeViewerPage: React.FC<CodeViewerPageProps> = ({
         {/* Independent Test Suite Column */}
         <section className="space-y-3">
           <div className="flex items-center justify-between">
-            <h2 className="flex items-center gap-2 font-mono text-sm font-semibold text-[#e6e8ff]">
-              <FlaskConical className="h-4 w-4 text-[#00ff9c]" />
+            <h2 className="flex items-center gap-2 font-mono text-sm font-semibold text-[var(--cl-text)]">
+              <FlaskConical className="h-4 w-4 text-[var(--cl-accent-pink)]" />
               <span>Independent Test Suite</span>
             </h2>
             {testSuite && (
-              <span className="font-mono text-xs text-[#00ff9c]">
+              <span className="font-mono text-xs text-[var(--cl-accent-pink)]">
                 framework: {testSuite.framework}
               </span>
             )}
@@ -139,7 +139,7 @@ export const CodeViewerPage: React.FC<CodeViewerPageProps> = ({
               />
             ))
           ) : (
-            <div className="rounded-xl border border-[#1f1a6b] bg-[#120a52] p-6 text-sm text-[#e6e8ff]/60">
+            <div className="cl-card rounded-xl p-6 text-sm text-[var(--cl-text-muted)]">
               Test suite pending...
             </div>
           )}

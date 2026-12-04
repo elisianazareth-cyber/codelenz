@@ -25,6 +25,7 @@ import type {
 import type { PageId } from '../components/Navbar';
 import { StageCard } from '../components/StageCard';
 import { StatusBadge } from '../components/StatusBadge';
+import { GRAPH_PALETTE, SegmentedBar } from '../components/BarCharts';
 import {
   CATEGORY_TIERS,
   DEPENDENCY_CATALOG,
@@ -94,18 +95,18 @@ const SquircleTile: React.FC<SquircleTileProps> = ({
           : 'cursor-default opacity-30 grayscale hover:opacity-55'
       } ${selected ? '-translate-y-1 scale-105' : ''}`}
       style={{
-        background: active ? borderGradient : 'rgba(255, 255, 255, 0.12)',
+        background: active ? borderGradient : 'var(--cl-border)',
         boxShadow: active ? glowShadow : 'none',
       }}
     >
-      <div className="flex h-12 w-12 items-center justify-center rounded-[14px] bg-[#09061a] text-white/90">
+      <div className="flex h-12 w-12 items-center justify-center rounded-[14px] bg-[#1A1D2E] text-[#F9FAFB]">
         <TechGlyph name={name} className="h-6 w-6" />
       </div>
     </button>
 
-    <div className="pointer-events-none absolute bottom-full left-1/2 z-30 mb-2.5 -translate-x-1/2 whitespace-nowrap rounded-lg border border-white/15 bg-[#050114]/95 px-2.5 py-1.5 text-center opacity-0 shadow-xl backdrop-blur-md transition duration-150 group-hover:opacity-100 group-focus-within:opacity-100">
-      <div className="font-mono text-xs font-semibold text-white">{name}</div>
-      <div className="font-mono text-[10px] text-white/70">{subtitle}</div>
+    <div className="pointer-events-none absolute bottom-full left-1/2 z-30 mb-2.5 -translate-x-1/2 whitespace-nowrap rounded-lg border border-[#7DE2DF]/30 bg-[#1A1D2E]/95 px-2.5 py-1.5 text-center opacity-0 shadow-xl backdrop-blur-md transition duration-150 group-hover:opacity-100 group-focus-within:opacity-100">
+      <div className="font-mono text-xs font-semibold text-[#F9FAFB]">{name}</div>
+      <div className="font-mono text-[10px] text-[#7DE2DF]">{subtitle}</div>
     </div>
   </div>
 );
@@ -123,27 +124,29 @@ const FolderTreeItem: React.FC<{ node: FolderTreeNode; depth?: number }> = ({
         type="button"
         onClick={() => isDir && setExpanded((prev) => !prev)}
         className={`flex w-full items-center gap-1.5 rounded px-2 py-1 text-left font-mono text-xs transition ${
-          isDir ? 'text-white/90 hover:bg-white/[0.06]' : 'cursor-default text-white/65'
+          isDir
+            ? 'text-[var(--cl-text)] hover:bg-[var(--cl-surface-soft)]'
+            : 'cursor-default text-[var(--cl-text-secondary)]'
         }`}
         style={{ paddingLeft: `${depth * 14 + 8}px` }}
       >
         {isDir ? (
           <>
             {expanded ? (
-              <ChevronDown className="h-3.5 w-3.5 shrink-0 text-[#22d3ee]" />
+              <ChevronDown className="h-3.5 w-3.5 shrink-0 text-[var(--cl-accent)]" />
             ) : (
-              <ChevronRight className="h-3.5 w-3.5 shrink-0 text-white/45" />
+              <ChevronRight className="h-3.5 w-3.5 shrink-0 text-[var(--cl-text-muted)]" />
             )}
             {expanded ? (
-              <FolderOpen className="h-3.5 w-3.5 shrink-0 text-[#00ff9c]" />
+              <FolderOpen className="h-3.5 w-3.5 shrink-0 text-[var(--cl-accent-pink)]" />
             ) : (
-              <Folder className="h-3.5 w-3.5 shrink-0 text-[#22d3ee]" />
+              <Folder className="h-3.5 w-3.5 shrink-0 text-[var(--cl-accent)]" />
             )}
           </>
         ) : (
           <>
             <span className="w-3.5 shrink-0" />
-            <FileCode2 className="h-3.5 w-3.5 shrink-0 text-white/45" />
+            <FileCode2 className="h-3.5 w-3.5 shrink-0 text-[var(--cl-text-muted)]" />
           </>
         )}
         <span className="truncate">{node.name}</span>
@@ -161,9 +164,9 @@ const FolderTreeItem: React.FC<{ node: FolderTreeNode; depth?: number }> = ({
 };
 
 const QualityIcon: React.FC<{ status: QualityCheck['status'] }> = ({ status }) => {
-  if (status === 'pass') return <CheckCircle2 className="h-4 w-4 text-[#00ff9c]" />;
-  if (status === 'warn') return <AlertTriangle className="h-4 w-4 text-amber-400" />;
-  return <XCircle className="h-4 w-4 text-[#ff4d5e]" />;
+  if (status === 'pass') return <CheckCircle2 className="h-4 w-4 text-[var(--cl-accent)]" />;
+  if (status === 'warn') return <AlertTriangle className="h-4 w-4 text-[var(--cl-accent-pink)]" />;
+  return <XCircle className="h-4 w-4 text-[var(--cl-danger)]" />;
 };
 
 function buildTechStackSentence(analysis: RepoAnalysis): string {
@@ -203,9 +206,9 @@ export const PipelinePage: React.FC<PipelinePageProps> = ({ run, onNavigate }) =
     : [];
   const activeLangName = dockMode === 'languages' ? hoveredName ?? pinnedLang : pinnedLang;
 
-  // Build maps for the interactive squircle icon grid
+  // Build maps for the interactive squircle icon grid (colored 1:1 with the bar graph palette)
   const detectedLangMap = new Map(
-    sortedLanguages.map((l) => [l.name.toLowerCase(), l])
+    sortedLanguages.map((l, idx) => [l.name.toLowerCase(), { ...l, color: GRAPH_PALETTE[idx % GRAPH_PALETTE.length] }])
   );
   const allLanguageTiles = [
     ...sortedLanguages.map((l) => l.name),
@@ -285,15 +288,15 @@ export const PipelinePage: React.FC<PipelinePageProps> = ({ run, onNavigate }) =
   return (
     <div className="space-y-6">
       {/* Header summary */}
-      <div className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-white/15 bg-[#120a52]/85 p-5">
+      <div className="cl-card flex flex-wrap items-center justify-between gap-4 rounded-xl p-5">
         <div>
           <div className="flex items-center gap-3">
-            <h1 className="font-mono text-xl font-bold text-[#e6e8ff]">
+            <h1 className="font-mono text-xl font-bold text-[var(--cl-text)]">
               Pipeline Progress
             </h1>
             {run && <StatusBadge status={run.status} />}
           </div>
-          <p className="mt-1 font-mono text-xs text-[#e6e8ff]/70">
+          <p className="mt-1 font-mono text-xs text-[var(--cl-text-secondary)]">
             {run
               ? `Run ${run.run_id} · ${run.repo_url}`
               : 'Start an analysis from the Home page to watch live stages.'}
@@ -302,8 +305,8 @@ export const PipelinePage: React.FC<PipelinePageProps> = ({ run, onNavigate }) =
 
         <div className="flex items-center gap-3">
           <div className="text-right font-mono text-xs">
-            <div className="text-[#00ff9c]">{progressPct}% complete</div>
-            <div className="text-[#e6e8ff]/60">
+            <div className="font-semibold text-[var(--cl-accent-pink)]">{progressPct}% complete</div>
+            <div className="text-[var(--cl-text-muted)]">
               {doneCount}/{stages.length} stages
             </div>
           </div>
@@ -311,7 +314,7 @@ export const PipelinePage: React.FC<PipelinePageProps> = ({ run, onNavigate }) =
             <button
               type="button"
               onClick={() => onNavigate('report')}
-              className="glow-btn inline-flex items-center gap-1.5 rounded-lg bg-[#1668ff] px-4 py-2 font-mono text-xs font-semibold text-white hover:bg-[#2575ff]"
+              className="glow-btn inline-flex items-center gap-1.5 rounded-lg px-4 py-2 font-mono text-xs font-semibold"
             >
               <span>View Report</span>
               <ArrowRight className="h-3.5 w-3.5" />
@@ -321,10 +324,16 @@ export const PipelinePage: React.FC<PipelinePageProps> = ({ run, onNavigate }) =
       </div>
 
       {/* Pipeline progress bar */}
-      <div className="h-2 w-full overflow-hidden rounded-full border border-white/15 bg-[#120a52]">
+      <div
+        className="h-2 w-full overflow-hidden rounded-full border border-[var(--cl-border)]"
+        style={{ backgroundColor: 'var(--cl-track)' }}
+      >
         <div
-          className="h-full bg-[#00ff9c] transition-all duration-300"
-          style={{ width: `${progressPct}%` }}
+          className="h-full transition-all duration-300"
+          style={{
+            width: `${progressPct}%`,
+            background: 'linear-gradient(90deg, #1A1D2E 0%, #35ACBE 55%, #7DE2DF 100%)',
+          }}
         />
       </div>
 
@@ -342,29 +351,29 @@ export const PipelinePage: React.FC<PipelinePageProps> = ({ run, onNavigate }) =
 
       {/* Loading skeleton while Stage 1 is running */}
       {stage1?.status === 'running' && !analysis && (
-        <div className="animate-pulse space-y-5 rounded-xl border border-white/15 bg-[#120a52]/80 p-6">
-          <div className="h-5 w-64 rounded bg-white/10" />
-          <div className="h-4 w-full rounded bg-white/10" />
+        <div className="cl-card animate-pulse space-y-5 rounded-xl p-6">
+          <div className="h-5 w-64 rounded bg-[var(--cl-surface-soft)]" />
+          <div className="h-4 w-full rounded bg-[var(--cl-surface-soft)]" />
           <div className="grid gap-4 sm:grid-cols-3">
-            <div className="h-20 rounded-xl bg-[#0a013e]/80" />
-            <div className="h-20 rounded-xl bg-[#0a013e]/80" />
-            <div className="h-20 rounded-xl bg-[#0a013e]/80" />
+            <div className="h-20 rounded-xl bg-[var(--cl-surface-soft)]" />
+            <div className="h-20 rounded-xl bg-[var(--cl-surface-soft)]" />
+            <div className="h-20 rounded-xl bg-[var(--cl-surface-soft)]" />
           </div>
           <div className="grid gap-6 lg:grid-cols-2">
-            <div className="h-56 rounded-xl bg-[#0a013e]/80" />
-            <div className="h-56 rounded-xl bg-[#0a013e]/80" />
+            <div className="h-56 rounded-xl bg-[var(--cl-surface-soft)]" />
+            <div className="h-56 rounded-xl bg-[var(--cl-surface-soft)]" />
           </div>
         </div>
       )}
 
       {/* Clear Error State if Stage 1 fails */}
       {stage1?.status === 'failed' && (
-        <div className="rounded-xl border border-[#ff4d5e]/60 bg-[#ff4d5e]/10 p-5">
-          <div className="flex items-center gap-2 font-mono text-sm font-semibold text-[#ff4d5e]">
+        <div className="cl-card rounded-xl border-rose-500/60 p-5">
+          <div className="flex items-center gap-2 font-mono text-sm font-semibold text-[var(--cl-danger)]">
             <XCircle className="h-5 w-5" />
             <span>Repository Analysis Failed</span>
           </div>
-          <p className="mt-2 font-mono text-xs text-[#e6e8ff]/85">
+          <p className="mt-2 font-mono text-xs text-[var(--cl-text-secondary)]">
             {stage1.error || 'Unable to inspect the target GitHub repository.'}
           </p>
         </div>
@@ -372,38 +381,38 @@ export const PipelinePage: React.FC<PipelinePageProps> = ({ run, onNavigate }) =
 
       {/* Stage 1 Extended Repository Analysis View */}
       {analysis && (
-        <div className="space-y-6 rounded-xl border border-white/15 bg-[#120a52]/85 p-6">
+        <div className="cl-card space-y-6 rounded-xl p-6">
           {/* Purpose + Tech Stack Summary Card */}
-          <div className="flex flex-wrap items-start justify-between gap-4 border-b border-white/10 pb-5">
+          <div className="flex flex-wrap items-start justify-between gap-4 border-b border-[var(--cl-border)] pb-5">
             <div className="max-w-3xl space-y-2">
               <div className="flex flex-wrap items-center gap-2.5">
-                <h2 className="font-mono text-base font-semibold text-[#00ff9c]">
+                <h2 className="font-mono text-base font-semibold text-[var(--cl-accent-pink)]">
                   Stage 1 Output · Repository Analysis
                 </h2>
                 {analysis.activity?.default_branch && (
-                  <span className="inline-flex items-center gap-1 rounded-md border border-white/15 bg-[#0a013e] px-2 py-0.5 font-mono text-[11px] text-white/80">
-                    <GitBranch className="h-3 w-3 text-[#22d3ee]" />
+                  <span className="inline-flex items-center gap-1 rounded-md border border-[var(--cl-border)] bg-[var(--cl-surface-soft)] px-2 py-0.5 font-mono text-[11px] text-[var(--cl-text)]">
+                    <GitBranch className="h-3 w-3 text-[var(--cl-accent)]" />
                     {analysis.activity.default_branch}
                   </span>
                 )}
                 {typeof analysis.activity?.stars === 'number' &&
                   analysis.activity.stars > 0 && (
-                    <span className="inline-flex items-center gap-1 rounded-md border border-white/15 bg-[#0a013e] px-2 py-0.5 font-mono text-[11px] text-amber-300">
+                    <span className="inline-flex items-center gap-1 rounded-md border border-[var(--cl-border)] bg-[var(--cl-surface-soft)] px-2 py-0.5 font-mono text-[11px] text-[var(--cl-accent-pink)]">
                       <Star className="h-3 w-3" />
                       {analysis.activity.stars.toLocaleString()}
                     </span>
                   )}
               </div>
-              <p className="font-mono text-xs text-[#22d3ee]">
+              <p className="font-mono text-xs text-[var(--cl-accent)]">
                 {buildTechStackSentence(analysis)}
               </p>
-              <p className="text-sm leading-relaxed text-[#e6e8ff]/90">
+              <p className="text-sm leading-relaxed text-[var(--cl-text)]">
                 {analysis.purpose_summary}
               </p>
-              <p className="text-xs text-[#e6e8ff]/65">{analysis.structure_summary}</p>
+              <p className="text-xs text-[var(--cl-text-muted)]">{analysis.structure_summary}</p>
             </div>
 
-            <span className="font-mono text-xs text-[#e6e8ff]/60">
+            <span className="font-mono text-xs text-[var(--cl-text-muted)]">
               {analysis.repo_url}
             </span>
           </div>
@@ -411,39 +420,39 @@ export const PipelinePage: React.FC<PipelinePageProps> = ({ run, onNavigate }) =
           {/* Repo Stats Cards (Files, Lines of Code, Folders) + Quality Checklist */}
           <div className="grid gap-4 lg:grid-cols-12">
             <div className="grid gap-3 sm:grid-cols-3 lg:col-span-5">
-              <div className="rounded-xl border border-white/15 bg-[#0a013e]/80 p-4">
-                <div className="font-mono text-[11px] uppercase tracking-wider text-white/60">
+              <div className="cl-card-soft rounded-xl p-4">
+                <div className="font-mono text-[11px] uppercase tracking-wider text-[var(--cl-text-muted)]">
                   Files
                 </div>
-                <div className="mt-1 font-mono text-2xl font-bold text-[#00ff9c]">
+                <div className="mt-1 font-mono text-2xl font-bold text-[var(--cl-accent)]">
                   {(analysis.stats?.files ?? 0).toLocaleString()}
                 </div>
-                <div className="mt-0.5 text-[11px] text-white/50">Non-binary source</div>
+                <div className="mt-0.5 text-[11px] text-[var(--cl-text-muted)]">Non-binary source</div>
               </div>
-              <div className="rounded-xl border border-white/15 bg-[#0a013e]/80 p-4">
-                <div className="font-mono text-[11px] uppercase tracking-wider text-white/60">
+              <div className="cl-card-soft rounded-xl p-4">
+                <div className="font-mono text-[11px] uppercase tracking-wider text-[var(--cl-text-muted)]">
                   Lines of Code
                 </div>
-                <div className="mt-1 font-mono text-2xl font-bold text-[#22d3ee]">
+                <div className="mt-1 font-mono text-2xl font-bold text-[var(--cl-accent-pink)]">
                   {(analysis.stats?.lines_of_code ?? 0).toLocaleString()}
                 </div>
-                <div className="mt-0.5 text-[11px] text-white/50">Vendor &amp; lockfiles skipped</div>
+                <div className="mt-0.5 text-[11px] text-[var(--cl-text-muted)]">Vendor &amp; lockfiles skipped</div>
               </div>
-              <div className="rounded-xl border border-white/15 bg-[#0a013e]/80 p-4">
-                <div className="font-mono text-[11px] uppercase tracking-wider text-white/60">
+              <div className="cl-card-soft rounded-xl p-4">
+                <div className="font-mono text-[11px] uppercase tracking-wider text-[var(--cl-text-muted)]">
                   Folders
                 </div>
-                <div className="mt-1 font-mono text-2xl font-bold text-[#8b5cf6]">
+                <div className="mt-1 font-mono text-2xl font-bold text-[var(--cl-text)]">
                   {(analysis.stats?.folders ?? 0).toLocaleString()}
                 </div>
-                <div className="mt-0.5 text-[11px] text-white/50">Tracked directories</div>
+                <div className="mt-0.5 text-[11px] text-[var(--cl-text-muted)]">Tracked directories</div>
               </div>
             </div>
 
             {/* Quality Checklist */}
-            <div className="rounded-xl border border-white/15 bg-[#0a013e]/80 p-4 lg:col-span-7">
-              <div className="mb-3 flex items-center gap-2 font-mono text-xs font-semibold uppercase tracking-wider text-white/80">
-                <ShieldCheck className="h-4 w-4 text-[#00ff9c]" />
+            <div className="cl-card-soft rounded-xl p-4 lg:col-span-7">
+              <div className="mb-3 flex items-center gap-2 font-mono text-xs font-semibold uppercase tracking-wider text-[var(--cl-text)]">
+                <ShieldCheck className="h-4 w-4 text-[var(--cl-accent-pink)]" />
                 <span>Repository Quality Checklist</span>
               </div>
               <div className="grid gap-2.5 sm:grid-cols-5">
@@ -451,19 +460,15 @@ export const PipelinePage: React.FC<PipelinePageProps> = ({ run, onNavigate }) =
                   <div
                     key={qc.name}
                     title={qc.detail}
-                    className="flex items-center gap-2 rounded-lg border border-white/10 bg-[#120a52]/70 px-3 py-2"
+                    className="cl-card flex items-center gap-2 rounded-lg px-3 py-2"
                   >
                     <QualityIcon status={qc.status} />
                     <div className="min-w-0">
-                      <div className="truncate font-mono text-xs font-medium text-white">
+                      <div className="truncate font-mono text-xs font-medium text-[var(--cl-text)]">
                         {qc.name}
                       </div>
-                      <div className="truncate text-[10px] text-white/55">
-                        {qc.status === 'pass'
-                          ? 'Present'
-                          : qc.status === 'warn'
-                          ? 'Missing'
-                          : 'Missing'}
+                      <div className="truncate text-[10px] text-[var(--cl-text-muted)]">
+                        {qc.status === 'pass' ? 'Present' : 'Missing'}
                       </div>
                     </div>
                   </div>
@@ -473,9 +478,9 @@ export const PipelinePage: React.FC<PipelinePageProps> = ({ run, onNavigate }) =
           </div>
 
           {/* Interactive Icon Dock Switcher (Languages | Frameworks & Tooling | Dependencies) */}
-          <div className="rounded-xl border border-white/15 bg-[#0a013e]/75 p-5">
+          <div className="cl-card-soft rounded-xl p-5">
             <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-              <div className="flex flex-wrap items-center gap-1.5 rounded-lg border border-white/15 bg-[#120a52] p-1 font-mono text-xs">
+              <div className="cl-card flex flex-wrap items-center gap-1.5 rounded-lg p-1 font-mono text-xs">
                 {(
                   [
                     { id: 'languages', label: 'Languages' },
@@ -492,8 +497,8 @@ export const PipelinePage: React.FC<PipelinePageProps> = ({ run, onNavigate }) =
                     }}
                     className={`rounded-md px-3 py-1.5 transition ${
                       dockMode === tab.id
-                        ? 'bg-[#1668ff] font-semibold text-white'
-                        : 'text-white/65 hover:text-white'
+                        ? 'glow-btn font-semibold'
+                        : 'text-[var(--cl-text-secondary)] hover:text-[var(--cl-text)]'
                     }`}
                   >
                     {tab.label}
@@ -501,7 +506,7 @@ export const PipelinePage: React.FC<PipelinePageProps> = ({ run, onNavigate }) =
                 ))}
               </div>
 
-              <span className="font-mono text-xs text-white/60">
+              <span className="font-mono text-xs text-[var(--cl-text-muted)]">
                 {hoveredName
                   ? hoveredName
                   : 'Glowing icons = detected in repo · Hover to inspect'}
@@ -513,6 +518,7 @@ export const PipelinePage: React.FC<PipelinePageProps> = ({ run, onNavigate }) =
                 {allLanguageTiles.map((langName) => {
                   const match = detectedLangMap.get(langName.toLowerCase());
                   const tier = getLanguageTier(match?.percent ?? 0);
+                  const barColor = match?.color ?? '#35ACBE';
                   const isHighlighted =
                     activeLangName?.toLowerCase() === langName.toLowerCase();
 
@@ -527,8 +533,8 @@ export const PipelinePage: React.FC<PipelinePageProps> = ({ run, onNavigate }) =
                           ? `${match.percent.toFixed(1)}% · ${tier.label}`
                           : 'Not detected'
                       }
-                      borderGradient={tier.borderGradient}
-                      glowShadow={tier.glowShadow}
+                      borderGradient={`linear-gradient(135deg, ${barColor} 0%, ${barColor}bb 100%)`}
+                      glowShadow={`0 0 18px ${barColor}70`}
                       onHover={setHoveredName}
                       onClick={() => {
                         if (!match) return;
@@ -544,10 +550,10 @@ export const PipelinePage: React.FC<PipelinePageProps> = ({ run, onNavigate }) =
 
             {dockMode === 'frameworks' && (
               <div className="flex flex-wrap gap-3">
-                {allFrameworkTiles.map((fwName) => {
+                {allFrameworkTiles.map((fwName, idx) => {
                   const isDetected = detectedFwSet.has(fwName.toLowerCase());
                   const cat = fwCatLookup.get(fwName.toLowerCase()) ?? 'Backend';
-                  const tier = CATEGORY_TIERS[cat] ?? CATEGORY_TIERS.Backend;
+                  const barColor = GRAPH_PALETTE[idx % GRAPH_PALETTE.length];
 
                   return (
                     <SquircleTile
@@ -556,8 +562,8 @@ export const PipelinePage: React.FC<PipelinePageProps> = ({ run, onNavigate }) =
                       active={isDetected}
                       selected={hoveredName === fwName}
                       subtitle={isDetected ? `${cat} · Detected` : `${cat} · Not detected`}
-                      borderGradient={tier.borderGradient}
-                      glowShadow={tier.glowShadow}
+                      borderGradient={`linear-gradient(135deg, ${barColor} 0%, ${barColor}bb 100%)`}
+                      glowShadow={`0 0 18px ${barColor}70`}
                       onHover={setHoveredName}
                       onClick={() => {}}
                     />
@@ -568,10 +574,10 @@ export const PipelinePage: React.FC<PipelinePageProps> = ({ run, onNavigate }) =
 
             {dockMode === 'dependencies' && (
               <div className="flex flex-wrap gap-3">
-                {allDepTiles.map((depShort) => {
+                {allDepTiles.map((depShort, idx) => {
                   const rawSpec = detectedDepMap.get(depShort);
                   const cat = depCatLookup.get(depShort) ?? 'Tooling';
-                  const tier = CATEGORY_TIERS[cat] ?? CATEGORY_TIERS.Tooling;
+                  const barColor = GRAPH_PALETTE[idx % GRAPH_PALETTE.length];
 
                   return (
                     <SquircleTile
@@ -580,8 +586,8 @@ export const PipelinePage: React.FC<PipelinePageProps> = ({ run, onNavigate }) =
                       active={Boolean(rawSpec)}
                       selected={hoveredName === depShort}
                       subtitle={rawSpec ? `${rawSpec} · ${cat}` : `${cat} · Not detected`}
-                      borderGradient={tier.borderGradient}
-                      glowShadow={tier.glowShadow}
+                      borderGradient={`linear-gradient(135deg, ${barColor} 0%, ${barColor}bb 100%)`}
+                      glowShadow={`0 0 18px ${barColor}70`}
                       onHover={setHoveredName}
                       onClick={() => {}}
                     />
@@ -593,36 +599,28 @@ export const PipelinePage: React.FC<PipelinePageProps> = ({ run, onNavigate }) =
 
           {/* Lower Details Grid: Languages Bar Chart + Grouped Frameworks/Deps + Folder Tree */}
           <div className="grid gap-6 xl:grid-cols-12">
-            {/* Languages Horizontal Bar Chart (Green #00ff9c, Cyan #22d3ee, Violet #8b5cf6, Red #ff4d5e lowest) */}
+            {/* Languages Horizontal Bar Chart (lighter & darker shades of the twilight palette) */}
             <div className="space-y-3 xl:col-span-5">
               <div className="flex items-center justify-between">
-                <h3 className="flex items-center gap-2 font-mono text-xs font-semibold uppercase tracking-wider text-white/85">
-                  <Layers className="h-4 w-4 text-[#00ff9c]" />
+                <h3 className="flex items-center gap-2 font-mono text-xs font-semibold uppercase tracking-wider text-[var(--cl-text)]">
+                  <Layers className="h-4 w-4 text-[var(--cl-accent-pink)]" />
                   <span>Languages by LOC</span>
                 </h3>
-                <div className="flex flex-wrap gap-2.5 font-mono text-[10px] text-white/65">
-                  <span className="inline-flex items-center gap-1">
-                    <span className="h-2 w-2 rounded-full bg-[#00ff9c]" />
-                    50%+
-                  </span>
-                  <span className="inline-flex items-center gap-1">
-                    <span className="h-2 w-2 rounded-full bg-[#22d3ee]" />
-                    20–49%
-                  </span>
-                  <span className="inline-flex items-center gap-1">
-                    <span className="h-2 w-2 rounded-full bg-[#8b5cf6]" />
-                    5–19%
-                  </span>
-                  <span className="inline-flex items-center gap-1">
-                    <span className="h-2 w-2 rounded-full bg-[#ff4d5e]" />
-                    &lt;5%
-                  </span>
+                <div className="flex items-center gap-1.5 font-mono text-[10px] text-[var(--cl-text-muted)]">
+                  {GRAPH_PALETTE.slice(0, 5).map((col) => (
+                    <span
+                      key={col}
+                      className="h-2 w-2 rounded-full"
+                      style={{ backgroundColor: col }}
+                    />
+                  ))}
+                  <span className="ml-1">10-segment scale</span>
                 </div>
               </div>
 
-              <div className="space-y-2">
-                {sortedLanguages.map((lang) => {
-                  const tier = getLanguageTier(lang.percent);
+              <div className="space-y-2.5">
+                {sortedLanguages.map((lang, idx) => {
+                  const segColor = GRAPH_PALETTE[idx % GRAPH_PALETTE.length];
                   const isHighlighted =
                     activeLangName?.toLowerCase() === lang.name.toLowerCase();
                   const isDimmed = activeLangName !== null && !isHighlighted;
@@ -640,33 +638,34 @@ export const PipelinePage: React.FC<PipelinePageProps> = ({ run, onNavigate }) =
                           prev?.toLowerCase() === lang.name.toLowerCase() ? null : lang.name
                         )
                       }
-                      className={`cursor-pointer rounded-lg border p-2.5 transition duration-200 ${
+                      className={`cl-card-soft cursor-pointer rounded-lg p-2.5 transition duration-200 ${
                         isHighlighted
-                          ? 'border-white/30 bg-white/[0.07]'
-                          : 'border-white/10 bg-[#0a013e]/75 hover:border-white/25'
+                          ? 'border-[var(--cl-border-strong)]'
+                          : 'hover:border-[var(--cl-border-strong)]'
                       } ${isDimmed ? 'opacity-50' : 'opacity-100'}`}
                     >
                       <div className="mb-1.5 flex items-center justify-between font-mono text-xs">
                         <div className="flex items-center gap-2">
                           <TechGlyph name={lang.name} className="h-4 w-4" />
-                          <span className="font-medium text-white">{lang.name}</span>
+                          <span className="font-medium text-[var(--cl-text)]">{lang.name}</span>
                         </div>
-                        <span className={`font-semibold ${tier.textClass}`}>
+                        <span
+                          className="rounded px-1.5 py-0.5 font-semibold"
+                          style={{
+                            color: '#1A1D2E',
+                            backgroundColor: segColor,
+                          }}
+                        >
                           {lang.percent.toFixed(1)}%
                         </span>
                       </div>
-                      <div className="h-2.5 w-full overflow-hidden rounded-full bg-[#050114]">
-                        <div
-                          className="h-full rounded-full transition-all duration-700 ease-out"
-                          style={{
-                            width: barsMounted
-                              ? `${Math.max(2, Math.min(100, lang.percent))}%`
-                              : '0%',
-                            background: tier.barGradient,
-                            boxShadow: isHighlighted ? tier.glowShadow : 'none',
-                          }}
-                        />
-                      </div>
+                      <SegmentedBar
+                        percent={barsMounted ? Math.max(2, lang.percent) : 0}
+                        color={segColor}
+                        segments={10}
+                        heightClass="h-3"
+                        glow={isHighlighted ? `0 0 12px ${segColor}` : undefined}
+                      />
                     </div>
                   );
                 })}
@@ -676,32 +675,32 @@ export const PipelinePage: React.FC<PipelinePageProps> = ({ run, onNavigate }) =
             {/* Grouped Frameworks & Dependencies */}
             <div className="space-y-5 xl:col-span-4">
               <div>
-                <h3 className="mb-2.5 flex items-center gap-2 font-mono text-xs font-semibold uppercase tracking-wider text-white/85">
-                  <Package className="h-4 w-4 text-[#00ff9c]" />
+                <h3 className="mb-2.5 flex items-center gap-2 font-mono text-xs font-semibold uppercase tracking-wider text-[var(--cl-text)]">
+                  <Package className="h-4 w-4 text-[var(--cl-accent-pink)]" />
                   <span>Frameworks by Category</span>
                 </h3>
-                <div className="space-y-2.5 rounded-xl border border-white/15 bg-[#0a013e]/75 p-3.5">
+                <div className="cl-card-soft space-y-2.5 rounded-xl p-3.5">
                   {Object.entries(frameworkGroups).map(([category, items]) => {
                     const tier = CATEGORY_TIERS[category] ?? CATEGORY_TIERS.Backend;
                     return (
                       <div key={category}>
                         <div className="mb-1 flex items-center justify-between font-mono text-[11px]">
                           <span className={tier.textClass}>{category}</span>
-                          <span className="text-white/45">{items.length}</span>
+                          <span className="text-[var(--cl-text-muted)]">{items.length}</span>
                         </div>
                         {items.length > 0 ? (
                           <div className="flex flex-wrap gap-1.5">
                             {items.map((fw) => (
                               <span
                                 key={fw}
-                                className="rounded-md border border-white/15 bg-[#120a52] px-2 py-0.5 font-mono text-[11px] text-white/90"
+                                className="cl-card rounded-md px-2 py-0.5 font-mono text-[11px] text-[var(--cl-text)]"
                               >
                                 {fw}
                               </span>
                             ))}
                           </div>
                         ) : (
-                          <span className="font-mono text-[11px] text-white/35">
+                          <span className="font-mono text-[11px] text-[var(--cl-text-muted)]">
                             None detected
                           </span>
                         )}
@@ -712,10 +711,10 @@ export const PipelinePage: React.FC<PipelinePageProps> = ({ run, onNavigate }) =
               </div>
 
               <div>
-                <h3 className="mb-2.5 font-mono text-xs font-semibold uppercase tracking-wider text-white/85">
+                <h3 className="mb-2.5 font-mono text-xs font-semibold uppercase tracking-wider text-[var(--cl-text)]">
                   Dependencies ({analysis.dependencies.length})
                 </h3>
-                <div className="max-h-52 space-y-2 overflow-y-auto rounded-xl border border-white/15 bg-[#0a013e]/75 p-3.5">
+                <div className="cl-card-soft max-h-52 space-y-2 overflow-y-auto rounded-xl p-3.5">
                   {Object.entries(dependencyGroups)
                     .filter(([, items]) => items.length > 0)
                     .map(([category, items]) => {
@@ -724,7 +723,7 @@ export const PipelinePage: React.FC<PipelinePageProps> = ({ run, onNavigate }) =
                         <div key={category}>
                           <div className="mb-1 flex items-center justify-between font-mono text-[11px]">
                             <span className={tier.textClass}>{category}</span>
-                            <span className="rounded bg-white/10 px-1.5 py-0.5 text-[10px] text-white/75">
+                            <span className="rounded bg-[var(--cl-track)] px-1.5 py-0.5 text-[10px] text-[var(--cl-text-secondary)]">
                               {items.length}
                             </span>
                           </div>
@@ -732,7 +731,7 @@ export const PipelinePage: React.FC<PipelinePageProps> = ({ run, onNavigate }) =
                             {items.map((dep) => (
                               <span
                                 key={dep}
-                                className="rounded border border-white/10 bg-[#120a52]/80 px-2 py-0.5 font-mono text-[11px] text-[#e6e8ff]/80"
+                                className="cl-card rounded px-2 py-0.5 font-mono text-[11px] text-[var(--cl-text-secondary)]"
                               >
                                 {dep}
                               </span>
@@ -747,16 +746,16 @@ export const PipelinePage: React.FC<PipelinePageProps> = ({ run, onNavigate }) =
 
             {/* Collapsible Folder-Structure Tree */}
             <div className="xl:col-span-3">
-              <h3 className="mb-2.5 font-mono text-xs font-semibold uppercase tracking-wider text-white/85">
+              <h3 className="mb-2.5 font-mono text-xs font-semibold uppercase tracking-wider text-[var(--cl-text)]">
                 Folder Structure
               </h3>
-              <div className="max-h-[420px] overflow-y-auto rounded-xl border border-white/15 bg-[#0a013e]/80 p-2.5">
+              <div className="cl-card-soft max-h-[420px] overflow-y-auto rounded-xl p-2.5">
                 {(analysis.folder_tree ?? []).length > 0 ? (
                   (analysis.folder_tree ?? []).map((node) => (
                     <FolderTreeItem key={node.path} node={node} />
                   ))
                 ) : (
-                  <p className="p-2 font-mono text-xs text-white/50">
+                  <p className="p-2 font-mono text-xs text-[var(--cl-text-muted)]">
                     {analysis.structure_summary}
                   </p>
                 )}

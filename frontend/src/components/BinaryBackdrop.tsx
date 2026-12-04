@@ -1,4 +1,5 @@
 import React, { useEffect, useRef } from 'react';
+import { useTheme } from '../context/ThemeContext';
 
 interface BinaryBackdropProps {
   className?: string;
@@ -16,6 +17,7 @@ export const BinaryBackdrop: React.FC<BinaryBackdropProps> = ({
   baseOpacity = 0.22,
 }) => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const { isDark } = useTheme();
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -122,11 +124,17 @@ export const BinaryBackdrop: React.FC<BinaryBackdropProps> = ({
           const alpha = Math.min(0.9, baseOpacity * (0.45 + trailFade * 0.75) + proximity * 0.55);
 
           if (nearPointer) {
-            ctx.fillStyle = `rgba(0, 255, 156, ${alpha.toFixed(3)})`;
+            ctx.fillStyle = isDark
+              ? `rgba(125, 226, 223, ${alpha.toFixed(3)})`
+              : `rgba(53, 172, 190, ${Math.min(0.88, alpha * 1.2).toFixed(3)})`;
           } else if (b === 0) {
-            ctx.fillStyle = `rgba(147, 197, 253, ${(alpha * 1.15).toFixed(3)})`;
+            ctx.fillStyle = isDark
+              ? `rgba(53, 172, 190, ${(alpha * 1.1).toFixed(3)})`
+              : `rgba(26, 29, 46, ${(alpha * 0.72).toFixed(3)})`;
           } else {
-            ctx.fillStyle = `rgba(180, 198, 255, ${alpha.toFixed(3)})`;
+            ctx.fillStyle = isDark
+              ? `rgba(249, 250, 251, ${(alpha * 0.65).toFixed(3)})`
+              : `rgba(53, 172, 190, ${(alpha * 0.65).toFixed(3)})`;
           }
 
           const shiftX = nearPointer ? (dx / (dist || 1)) * proximity * 4 : 0;
@@ -147,7 +155,7 @@ export const BinaryBackdrop: React.FC<BinaryBackdropProps> = ({
       window.removeEventListener('pointermove', handlePointerMove);
       canvas.parentElement?.removeEventListener('pointerleave', handlePointerLeave);
     };
-  }, [density, baseOpacity]);
+  }, [density, baseOpacity, isDark]);
 
   return (
     <canvas

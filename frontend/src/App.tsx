@@ -91,7 +91,7 @@ export const App: React.FC = () => {
   const shouldShowAuth = explicitAuthMode !== null || (!user && !guestAccess);
 
   if (shouldShowAuth) {
-    const mode: AuthMode = explicitAuthMode ?? 'login';
+    const mode: AuthMode = explicitAuthMode ?? 'signup';
     return (
       <AuthPage
         mode={mode}
@@ -112,10 +112,10 @@ export const App: React.FC = () => {
 
   return (
     <div
-      className={`relative flex flex-col overflow-x-hidden text-[#e6e8ff] ${
+      className={`relative flex flex-col overflow-x-hidden text-[var(--cl-text)] transition-colors ${
         isHome ? 'min-h-screen lg:h-screen lg:overflow-hidden' : 'min-h-screen'
       }`}
-      style={{ background: 'linear-gradient(180deg, #0a013e 0%, #000000 100%)' }}
+      style={{ background: 'var(--cl-bg-gradient)', backgroundAttachment: 'fixed' }}
     >
       {/* Interactive 010101 binary matrix across the outer page background */}
       <BinaryBackdrop density={34} baseOpacity={0.14} className="fixed inset-0 z-0" />

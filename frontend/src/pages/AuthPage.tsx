@@ -1,9 +1,10 @@
 import React, { useState } from 'react';
-import { Eye, EyeOff, Github } from 'lucide-react';
+import { Eye, EyeOff, Github, Moon, Sun } from 'lucide-react';
 import { BinaryBackdrop } from '../components/BinaryBackdrop';
 import { ChamferGlassCard } from '../components/ChamferGlassCard';
 import { PipelineTerminal } from '../components/PipelineTerminal';
 import { useAuth } from '../context/AuthContext';
+import { useTheme } from '../context/ThemeContext';
 
 export type AuthMode = 'login' | 'signup';
 
@@ -21,6 +22,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({
   onBackHome,
 }) => {
   const { login, signup, loginWithGithub, loading } = useAuth();
+  const { isDark, toggleTheme } = useTheme();
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -68,7 +70,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({
       if (isSignup) {
         await signup(name.trim(), email.trim(), password);
       } else {
-        await login(email.trim(), password, name.trim() || undefined);
+        await login(email.trim(), password);
       }
       onAuthSuccess();
     } catch (err) {
@@ -110,11 +112,31 @@ export const AuthPage: React.FC<AuthPageProps> = ({
     <div
       onPointerMove={handlePointerMove}
       onPointerLeave={handlePointerLeave}
-      className="relative flex min-h-screen w-full items-center justify-center overflow-x-hidden px-5 py-4 sm:px-8 lg:h-screen lg:overflow-hidden lg:px-12"
+      className="relative flex min-h-screen w-full items-center justify-center overflow-x-hidden px-5 py-4 text-[var(--cl-text)] sm:px-8 lg:h-screen lg:overflow-hidden lg:px-12"
       style={{
-        background: 'linear-gradient(180deg, #0a013e 0%, #000000 100%)',
+        background: 'var(--cl-bg-gradient)',
       }}
     >
+      {/* Light / Dark mode toggle button */}
+      <button
+        type="button"
+        onClick={toggleTheme}
+        aria-label={isDark ? 'Switch to light mode' : 'Switch to dark mode'}
+        className="cl-card-strong fixed right-5 top-4 z-30 inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 font-mono text-xs font-medium text-[var(--cl-text)] transition hover:border-[var(--cl-border-strong)]"
+      >
+        {isDark ? (
+          <>
+            <Sun className="h-3.5 w-3.5 text-[#7DE2DF]" />
+            <span>Light</span>
+          </>
+        ) : (
+          <>
+            <Moon className="h-3.5 w-3.5 text-[#1A1D2E]" />
+            <span>Dark</span>
+          </>
+        )}
+      </button>
+
       {/* Interactive 010101 binary matrix across the page background (behind all cards) */}
       <BinaryBackdrop density={34} baseOpacity={0.14} className="z-0" />
 
@@ -124,7 +146,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({
         style={{
           background: `radial-gradient(620px circle at ${(tilt.x + 0.5) * 100}% ${
             (tilt.y + 0.5) * 100
-          }%, rgba(37, 99, 235, 0.14), transparent 60%)`,
+          }%, rgba(53, 172, 190, 0.22), transparent 60%)`,
         }}
         aria-hidden="true"
       />
@@ -142,9 +164,9 @@ export const AuthPage: React.FC<AuthPageProps> = ({
         >
           <defs>
             <linearGradient id="ribbonTopRight" x1="40" y1="30" x2="340" y2="360" gradientUnits="userSpaceOnUse">
-              <stop offset="0%" stopColor="#93c5fd" />
-              <stop offset="45%" stopColor="#3b82f6" />
-              <stop offset="100%" stopColor="#1e3a8a" />
+              <stop offset="0%" stopColor="#7DE2DF" />
+              <stop offset="50%" stopColor="#35ACBE" />
+              <stop offset="100%" stopColor="#1A1D2E" />
             </linearGradient>
           </defs>
           <path
@@ -174,9 +196,9 @@ export const AuthPage: React.FC<AuthPageProps> = ({
         >
           <defs>
             <linearGradient id="ribbonBottomLeft" x1="30" y1="60" x2="320" y2="350" gradientUnits="userSpaceOnUse">
-              <stop offset="0%" stopColor="#93c5fd" />
-              <stop offset="50%" stopColor="#2563eb" />
-              <stop offset="100%" stopColor="#0f172a" />
+              <stop offset="0%" stopColor="#7DE2DF" />
+              <stop offset="50%" stopColor="#35ACBE" />
+              <stop offset="100%" stopColor="#1A1D2E" />
             </linearGradient>
           </defs>
           <path
@@ -200,26 +222,26 @@ export const AuthPage: React.FC<AuthPageProps> = ({
         <ChamferGlassCard>
           <div className="flex h-full flex-col justify-between">
             <div>
-              {/* Top-left CodeLenz Logo (white "Code", #00ff9c "Lenz") — top-right chamfer stays unobstructed */}
+              {/* Top-left CodeLenz Logo — top-right chamfer stays unobstructed */}
               <div className="flex items-center gap-2.5 pr-20">
                 <img
                   src="/codelenz-logo.svg"
                   alt="CodeLenz"
-                  className="h-9 w-9 rounded-lg border border-white/15 bg-[#0a013e]/80 p-1"
+                  className="h-9 w-9 rounded-lg object-contain"
                 />
                 <span className="font-mono text-xl font-bold tracking-tight">
-                  <span className="text-white">Code</span>
-                  <span className="text-[#00ff9c]">Lenz</span>
+                  <span className="text-[var(--cl-text)]">Code</span>
+                  <span className="text-[var(--cl-accent-pink)]">Lenz</span>
                 </span>
               </div>
 
               {/* Studio label */}
-              <p className="mt-5 font-mono text-[11px] uppercase tracking-[0.22em] text-white/65">
+              <p className="mt-5 font-mono text-[11px] uppercase tracking-[0.22em] text-[var(--cl-text-muted)]">
                 CODE INTELLIGENCE + LAB
               </p>
 
               {/* Headline in Inter */}
-              <h1 className="mt-2 font-sans text-3xl leading-[1.08] tracking-tight text-white sm:text-4xl lg:text-[48px]">
+              <h1 className="mt-2 font-sans text-3xl leading-[1.08] tracking-tight text-[var(--cl-text)] sm:text-4xl lg:text-[48px]">
                 <span className="block font-normal">
                   {isSignup ? 'Create your' : "Let's see through"}
                 </span>
@@ -229,7 +251,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({
               </h1>
 
               {/* Monospace subtext */}
-              <p className="mt-3 font-mono text-[11px] uppercase tracking-[0.16em] text-white/65 sm:text-xs">
+              <p className="mt-3 font-mono text-[11px] uppercase tracking-[0.16em] text-[var(--cl-text-secondary)] sm:text-xs">
                 ANALYZE ANY REPO. GENERATE TASKS. VALIDATE.
               </p>
             </div>
@@ -237,7 +259,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({
             {githubPromptOpen ? (
               <form onSubmit={handleGithubSubmit} className="mt-5 space-y-3" noValidate>
                 <div>
-                  <label className="mb-1.5 block font-mono text-[11px] uppercase tracking-wider text-white/70">
+                  <label className="mb-1.5 block font-mono text-[11px] uppercase tracking-wider text-[var(--cl-text-secondary)]">
                     GitHub Username
                   </label>
                   <input
@@ -246,9 +268,9 @@ export const AuthPage: React.FC<AuthPageProps> = ({
                     value={githubUsername}
                     onChange={(e) => setGithubUsername(e.target.value)}
                     placeholder="octocat"
-                    className="w-full rounded-lg border border-white/15 bg-white/[0.06] px-3.5 py-2.5 font-mono text-sm text-white placeholder:text-white/35 transition focus:border-[#3b82f6] focus:bg-white/[0.09] focus:outline-none"
+                    className="glow-input w-full rounded-lg border border-[var(--cl-border)] bg-[var(--cl-surface-soft)] px-3.5 py-2.5 font-mono text-sm text-[var(--cl-text)] placeholder:text-[var(--cl-text-muted)] transition focus:outline-none"
                   />
-                  <p className="mt-1.5 font-mono text-[11px] text-white/50">
+                  <p className="mt-1.5 font-mono text-[11px] text-[var(--cl-text-muted)]">
                     Local preview mode: OAuth redirects require a configured GitHub OAuth App or Supabase provider.
                   </p>
                 </div>
@@ -256,7 +278,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({
                 {error && (
                   <p
                     role="alert"
-                    className="rounded-lg border border-[#ff4d5e]/50 bg-[#ff4d5e]/10 px-3 py-2 font-mono text-xs text-[#ff4d5e]"
+                    className="rounded-lg border border-[#C18DB4]/60 bg-[#C18DB4]/15 px-3 py-2 font-mono text-xs text-[var(--cl-danger)]"
                   >
                     {error}
                   </p>
@@ -266,7 +288,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({
                   <button
                     type="submit"
                     disabled={loading}
-                    className="inline-flex w-full items-center justify-center gap-2 rounded-lg bg-[#1668ff] px-5 py-2.5 font-mono text-xs font-semibold uppercase tracking-wider text-white shadow-[0_8px_24px_rgba(22,104,255,0.35)] transition hover:bg-[#2575ff] disabled:opacity-60"
+                    className="glow-btn inline-flex w-full items-center justify-center gap-2 rounded-lg px-5 py-2.5 font-mono text-xs font-semibold uppercase tracking-wider disabled:opacity-60"
                   >
                     <Github className="h-4 w-4" />
                     <span>{loading ? 'CONNECTING...' : 'SIGN IN WITH GITHUB USERNAME'}</span>
@@ -277,7 +299,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({
                       setGithubPromptOpen(false);
                       setError(null);
                     }}
-                    className="w-full rounded-lg border border-white/15 bg-white/[0.04] px-4 py-2 font-mono text-xs text-white/75 transition hover:text-white"
+                    className="w-full rounded-lg border border-[var(--cl-border)] bg-[var(--cl-surface-soft)] px-4 py-2 font-mono text-xs text-[var(--cl-text-secondary)] transition hover:text-[var(--cl-text)]"
                   >
                     Back to email login
                   </button>
@@ -285,37 +307,39 @@ export const AuthPage: React.FC<AuthPageProps> = ({
               </form>
             ) : (
               <form onSubmit={handleSubmit} className="mt-5 space-y-3" noValidate>
-                <div>
-                  <label className="mb-1 block font-mono text-[11px] uppercase tracking-wider text-white/70">
-                    {isSignup ? 'Full Name' : 'Username'}
-                  </label>
-                  <input
-                    type="text"
-                    value={name}
-                    onChange={(e) => setName(e.target.value)}
-                    placeholder="Enter your name"
-                    autoComplete="name"
-                    className="w-full rounded-lg border border-white/15 bg-white/[0.06] px-3.5 py-2 text-sm text-white placeholder:text-white/35 transition focus:border-[#3b82f6] focus:bg-white/[0.09] focus:outline-none"
-                  />
-                </div>
+                {isSignup && (
+                  <div>
+                    <label className="mb-1 block font-mono text-[11px] uppercase tracking-wider text-[var(--cl-text-secondary)]">
+                      Full Name
+                    </label>
+                    <input
+                      type="text"
+                      value={name}
+                      onChange={(e) => setName(e.target.value)}
+                      placeholder="Enter your name"
+                      autoComplete="name"
+                      className="glow-input w-full rounded-lg border border-[var(--cl-border)] bg-[var(--cl-surface-soft)] px-3.5 py-2 text-sm text-[var(--cl-text)] placeholder:text-[var(--cl-text-muted)] transition focus:outline-none"
+                    />
+                  </div>
+                )}
 
                 <div>
-                  <label className="mb-1 block font-mono text-[11px] uppercase tracking-wider text-white/70">
+                  <label className="mb-1 block font-mono text-[11px] uppercase tracking-wider text-[var(--cl-text-secondary)]">
                     Email
                   </label>
                   <input
                     type="email"
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
-                    placeholder="you@company.dev"
+                    placeholder="you@gmail.com"
                     autoComplete="email"
-                    className="w-full rounded-lg border border-white/15 bg-white/[0.06] px-3.5 py-2 text-sm text-white placeholder:text-white/35 transition focus:border-[#3b82f6] focus:bg-white/[0.09] focus:outline-none"
+                    className="glow-input w-full rounded-lg border border-[var(--cl-border)] bg-[var(--cl-surface-soft)] px-3.5 py-2 text-sm text-[var(--cl-text)] placeholder:text-[var(--cl-text-muted)] transition focus:outline-none"
                   />
                 </div>
 
                 <div>
                   <div className="mb-1 flex items-center justify-between">
-                    <label className="font-mono text-[11px] uppercase tracking-wider text-white/70">
+                    <label className="font-mono text-[11px] uppercase tracking-wider text-[var(--cl-text-secondary)]">
                       Password
                     </label>
                     {isSignup && password.length > 0 && (
@@ -326,9 +350,9 @@ export const AuthPage: React.FC<AuthPageProps> = ({
                             className={`h-1.5 w-4 rounded-full transition ${
                               passwordScore >= step
                                 ? step === 3
-                                  ? 'bg-[#00ff9c]'
-                                  : 'bg-[#3b82f6]'
-                                : 'bg-white/15'
+                                  ? 'bg-[#7DE2DF]'
+                                  : 'bg-[#35ACBE]'
+                                : 'bg-[var(--cl-track)]'
                             }`}
                           />
                         ))}
@@ -342,13 +366,13 @@ export const AuthPage: React.FC<AuthPageProps> = ({
                       onChange={(e) => setPassword(e.target.value)}
                       placeholder="••••••••"
                       autoComplete={isSignup ? 'new-password' : 'current-password'}
-                      className="w-full rounded-lg border border-white/15 bg-white/[0.06] py-2 pl-3.5 pr-10 text-sm text-white placeholder:text-white/35 transition focus:border-[#3b82f6] focus:bg-white/[0.09] focus:outline-none"
+                      className="glow-input w-full rounded-lg border border-[var(--cl-border)] bg-[var(--cl-surface-soft)] py-2 pl-3.5 pr-10 text-sm text-[var(--cl-text)] placeholder:text-[var(--cl-text-muted)] transition focus:outline-none"
                     />
                     <button
                       type="button"
                       onClick={() => setShowPassword((prev) => !prev)}
                       aria-label={showPassword ? 'Hide password' : 'Show password'}
-                      className="absolute right-3 top-1/2 -translate-y-1/2 text-white/50 transition hover:text-white"
+                      className="absolute right-3 top-1/2 -translate-y-1/2 text-[var(--cl-text-muted)] transition hover:text-[var(--cl-text)]"
                     >
                       {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
                     </button>
@@ -358,7 +382,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({
                 {error && (
                   <p
                     role="alert"
-                    className="rounded-lg border border-[#ff4d5e]/50 bg-[#ff4d5e]/10 px-3 py-2 font-mono text-xs text-[#ff4d5e]"
+                    className="rounded-lg border border-[#C18DB4]/60 bg-[#C18DB4]/15 px-3 py-2 font-mono text-xs text-[var(--cl-danger)]"
                   >
                     {error}
                   </p>
@@ -368,7 +392,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({
                   <button
                     type="submit"
                     disabled={loading}
-                    className="w-full rounded-lg bg-[#1668ff] px-5 py-2.5 font-mono text-xs font-semibold uppercase tracking-wider text-white shadow-[0_8px_24px_rgba(22,104,255,0.35)] transition hover:bg-[#2575ff] active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-60"
+                    className="glow-btn w-full rounded-lg px-5 py-2.5 font-mono text-xs font-semibold uppercase tracking-wider active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-60"
                   >
                     {loading ? 'AUTHENTICATING...' : isSignup ? 'SIGN UP' : 'LOG IN'}
                   </button>
@@ -377,7 +401,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({
                     type="button"
                     onClick={() => handleGithubSubmit()}
                     disabled={loading}
-                    className="inline-flex w-full items-center justify-center gap-2 rounded-lg border border-white/20 bg-white/[0.04] px-5 py-2.5 font-mono text-xs font-medium uppercase tracking-wider text-white/90 transition hover:border-white/35 hover:bg-white/[0.09] active:scale-[0.99] disabled:opacity-60"
+                    className="inline-flex w-full items-center justify-center gap-2 rounded-lg border border-[var(--cl-border)] bg-[var(--cl-surface-soft)] px-5 py-2.5 font-mono text-xs font-medium uppercase tracking-wider text-[var(--cl-text)] transition hover:border-[var(--cl-border-strong)] active:scale-[0.99] disabled:opacity-60"
                   >
                     <Github className="h-4 w-4" />
                     <span>CONTINUE WITH GITHUB</span>
@@ -387,7 +411,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({
             )}
 
             {/* Footer links safely away from the chamfered corner */}
-            <div className="mt-5 flex flex-wrap items-center justify-between gap-2 border-t border-white/10 pt-3.5 text-xs text-white/65">
+            <div className="mt-5 flex flex-wrap items-center justify-between gap-2 border-t border-[var(--cl-border)] pt-3.5 text-xs text-[var(--cl-text-secondary)]">
               <div className="flex items-center gap-2">
                 <span>{isSignup ? 'Already have an account?' : 'New to CodeLenz?'}</span>
                 <button
@@ -397,7 +421,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({
                     setGithubPromptOpen(false);
                     onSwitchMode(isSignup ? 'login' : 'signup');
                   }}
-                  className="font-mono font-semibold text-white underline decoration-white/35 underline-offset-4 transition hover:decoration-white"
+                  className="font-mono font-semibold text-[var(--cl-text)] underline decoration-[var(--cl-accent-pink)] underline-offset-4 transition hover:text-[var(--cl-accent-pink)]"
                 >
                   {isSignup ? 'Log in' : 'Sign up'}
                 </button>
@@ -405,7 +429,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({
               <button
                 type="button"
                 onClick={onBackHome}
-                className="font-mono text-xs text-white/55 transition hover:text-white"
+                className="font-mono text-xs text-[var(--cl-text-muted)] transition hover:text-[var(--cl-text)]"
               >
                 Skip to workspace →
               </button>

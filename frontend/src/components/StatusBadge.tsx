@@ -10,15 +10,24 @@ interface StatusBadgeProps {
 }
 
 const STYLE_MAP: Record<BadgeVariant, string> = {
-  pending: 'border-[#1f1a6b] bg-[#120a52] text-[#e6e8ff]/75',
-  running: 'border-[#00ff9c]/70 bg-[#00ff9c]/10 text-[#00ff9c] shadow-neon',
-  done: 'border-[#00ff9c]/60 bg-[#00ff9c]/15 text-[#00ff9c]',
-  passed: 'border-[#00ff9c]/60 bg-[#00ff9c]/15 text-[#00ff9c]',
-  failed: 'border-[#ff4d5e]/70 bg-[#ff4d5e]/15 text-[#ff4d5e]',
-  error: 'border-[#ff4d5e]/70 bg-[#ff4d5e]/15 text-[#ff4d5e]',
-  easy: 'border-[#00ff9c]/50 bg-[#00ff9c]/10 text-[#00ff9c]',
-  medium: 'border-amber-400/50 bg-amber-400/10 text-amber-300',
-  hard: 'border-[#ff4d5e]/60 bg-[#ff4d5e]/15 text-[#ff4d5e]',
+  pending:
+    'border-[#1A1D2E]/20 bg-[#1A1D2E]/5 text-[#1A1D2E]/75 dark:border-[#7DE2DF]/25 dark:bg-[#1A1D2E]/80 dark:text-[#F9FAFB]/75',
+  running:
+    'border-[#35ACBE] bg-[#7DE2DF]/25 text-[#1A1D2E] shadow-neon dark:border-[#7DE2DF]/80 dark:bg-[#7DE2DF]/15 dark:text-[#7DE2DF]',
+  done:
+    'border-[#35ACBE]/60 bg-[#7DE2DF]/25 text-[#0E5E6F] dark:border-[#7DE2DF]/60 dark:bg-[#7DE2DF]/15 dark:text-[#7DE2DF]',
+  passed:
+    'border-[#35ACBE]/60 bg-[#7DE2DF]/25 text-[#0E5E6F] dark:border-[#7DE2DF]/60 dark:bg-[#7DE2DF]/15 dark:text-[#7DE2DF]',
+  failed:
+    'border-rose-500/50 bg-rose-500/15 text-rose-700 dark:border-rose-400/60 dark:bg-rose-500/15 dark:text-rose-300',
+  error:
+    'border-rose-500/50 bg-rose-500/15 text-rose-700 dark:border-rose-400/60 dark:bg-rose-500/15 dark:text-rose-300',
+  easy:
+    'border-[#FACC15]/70 bg-[#FACC15]/20 text-amber-800 dark:border-[#FACC15]/70 dark:bg-[#FACC15]/15 dark:text-[#FACC15]',
+  medium:
+    'border-[#FB923C]/70 bg-[#FB923C]/20 text-orange-800 dark:border-[#FB923C]/70 dark:bg-[#FB923C]/15 dark:text-[#FB923C]',
+  hard:
+    'border-[#F43F5E]/70 bg-[#F43F5E]/20 text-rose-800 dark:border-[#F43F5E]/70 dark:bg-[#F43F5E]/15 dark:text-[#F43F5E]',
 };
 
 export const StatusBadge: React.FC<StatusBadgeProps> = ({ status, label }) => {

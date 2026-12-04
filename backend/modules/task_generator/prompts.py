@@ -28,6 +28,31 @@ def _format_languages(analysis: RepoAnalysis) -> tuple[str, list[str]]:
     return formatted, names or ["Python"]
 
 
+def _format_dependencies(analysis: RepoAnalysis, limit: int = 20) -> str:
+    deps = [dep.strip() for dep in analysis.dependencies if dep.strip()]
+    if not deps:
+        return "None detected"
+    shown = deps[:limit]
+    suffix = f" (+{len(deps) - limit} more)" if len(deps) > limit else ""
+    return ", ".join(shown) + suffix
+
+
+def _format_folder_tree(analysis: RepoAnalysis, limit: int = 20) -> str:
+    if not analysis.folder_tree:
+        return "Not available"
+    entries: list[str] = []
+    for node in analysis.folder_tree:
+        label = f"{node.path}/" if node.type == "dir" else node.path
+        entries.append(label)
+        if node.type == "dir":
+            for child in node.children[:4]:
+                child_label = f"{child.path}/" if child.type == "dir" else child.path
+                entries.append(child_label)
+        if len(entries) >= limit:
+            break
+    return ", ".join(entries[:limit])
+
+
 def build_prompt(
     analysis: RepoAnalysis,
     n: int,
@@ -38,6 +63,8 @@ def build_prompt(
     """Build a structured JSON-only prompt grounded in `analysis` for `n` tasks."""
     languages_desc, language_names = _format_languages(analysis)
     frameworks_desc = ", ".join(analysis.frameworks) if analysis.frameworks else "None detected"
+    dependencies_desc = _format_dependencies(analysis)
+    folder_tree_desc = _format_folder_tree(analysis)
     slot_types = task_types if task_types is not None else assign_task_types(n)
 
     slot_lines = "\n".join(
@@ -60,6 +87,8 @@ def build_prompt(
         "REPOSITORY CONTEXT:\n"
         f"- Languages: {languages_desc}\n"
         f"- Frameworks: {frameworks_desc}\n"
+        f"- Dependencies: {dependencies_desc}\n"
+        f"- Key Paths: {folder_tree_desc}\n"
         f"- Purpose Summary: {analysis.purpose_summary}\n"
         f"- Structure Summary: {analysis.structure_summary}\n\n"
         f"TASK REQUIREMENTS:\n"
@@ -72,6 +101,8 @@ def build_prompt(
         "- Mix difficulty levels across the set using only: \"easy\", \"medium\", \"hard\".\n"
         f"- Set \"language\" for each task to one of the repository's languages: {allowed_languages}.\n"
         "- Make every title distinct; do not produce near-duplicate titles or overlapping tasks.\n"
+        "- Keep each task self-contained so a solution and unit test suite can run in an isolated sandbox "
+        "without network access, external databases, or unlisted third-party packages.\n"
         "- Each \"requirements\" list must contain clear, actionable implementation requirements.\n"
         "- Each \"acceptance_criteria\" list must contain concrete, verifiable, testable assertions "
         "(specific inputs, outputs, edge cases, errors, or state transitions).\n"

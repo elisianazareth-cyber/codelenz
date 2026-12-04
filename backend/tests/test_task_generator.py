@@ -12,7 +12,7 @@ from backend.modules.task_generator import generate_tasks
 from backend.modules.task_generator import generator as generator_mod
 from backend.modules.task_generator.llm_client import RetryableLLMError, _call_llm
 from backend.modules.task_generator.prompts import TASK_TYPES, build_prompt
-from backend.shared.schemas import LanguageStat, RepoAnalysis, Task
+from backend.shared.schemas import FolderTreeNode, LanguageStat, RepoAnalysis, Task
 
 
 def _sample_analysis() -> RepoAnalysis:
@@ -26,6 +26,16 @@ def _sample_analysis() -> RepoAnalysis:
         dependencies=["fastapi>=0.115.0", "pydantic>=2.9.0"],
         structure_summary="Modular FastAPI service with routers, schemas, and pytest suite.",
         purpose_summary="High-performance async API service for repository analytics.",
+        folder_tree=[
+            FolderTreeNode(
+                name="backend",
+                path="backend",
+                type="dir",
+                children=[
+                    FolderTreeNode(name="main.py", path="backend/main.py", type="file")
+                ],
+            )
+        ],
     )
 
 
@@ -197,6 +207,10 @@ def test_prompt_covers_all_five_task_types_and_repo_context() -> None:
     assert "Python (82.5%)" in prompt
     assert "TypeScript (17.5%)" in prompt
     assert "FastAPI" in prompt
+    assert "fastapi>=0.115.0" in prompt
+    assert "backend/" in prompt
+    assert "backend/main.py" in prompt
+    assert "self-contained" in prompt.lower()
     assert analysis.purpose_summary in prompt
     assert analysis.structure_summary in prompt
     assert 'Do NOT include an "id" field' in prompt

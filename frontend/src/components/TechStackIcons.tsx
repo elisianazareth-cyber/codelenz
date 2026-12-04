@@ -10,90 +10,90 @@ export interface ColorTier {
 }
 
 /**
- * Maps a language's LOC percentage to a visual color tier:
- * 50%+ Green (#00ff9c), 20-49% Cyan (#22d3ee), 5-19% Violet (#8b5cf6), <5% Red (#ff4d5e).
+ * Maps a language's LOC percentage to vibrant graph & accent tiers aligned with
+ * the Cold Blue / Laguna / Dark Knight theme and segmented chart palette.
  */
 export function getLanguageTier(percent: number): ColorTier {
   if (percent >= 50) {
     return {
       label: 'Dominant (50%+)',
-      barGradient: 'linear-gradient(90deg, #00ff9c 0%, #10b981 100%)',
-      borderGradient: 'linear-gradient(135deg, #00ff9c 0%, #34d399 50%, #059669 100%)',
-      glowShadow: '0 0 20px rgba(0, 255, 156, 0.45)',
-      textClass: 'text-[#00ff9c]',
-      dotColor: '#00ff9c',
+      barGradient: 'linear-gradient(90deg, #35ACBE 0%, #7DE2DF 100%)',
+      borderGradient: 'linear-gradient(135deg, #7DE2DF 0%, #35ACBE 55%, #1A1D2E 100%)',
+      glowShadow: '0 0 20px rgba(125, 226, 223, 0.45)',
+      textClass: 'text-[#187D8F] dark:text-[#7DE2DF]',
+      dotColor: '#7DE2DF',
     };
   }
   if (percent >= 20) {
     return {
       label: 'Primary (20–49%)',
-      barGradient: 'linear-gradient(90deg, #22d3ee 0%, #06b6d4 100%)',
-      borderGradient: 'linear-gradient(135deg, #22d3ee 0%, #06b6d4 50%, #0284c7 100%)',
-      glowShadow: '0 0 20px rgba(34, 211, 238, 0.45)',
-      textClass: 'text-[#22d3ee]',
-      dotColor: '#22d3ee',
+      barGradient: 'linear-gradient(90deg, #F59E0B 0%, #FACC15 100%)',
+      borderGradient: 'linear-gradient(135deg, #FACC15 0%, #FB923C 55%, #F59E0B 100%)',
+      glowShadow: '0 0 20px rgba(250, 204, 21, 0.42)',
+      textClass: 'text-amber-700 dark:text-amber-300',
+      dotColor: '#FACC15',
     };
   }
   if (percent >= 5) {
     return {
       label: 'Secondary (5–19%)',
-      barGradient: 'linear-gradient(90deg, #8b5cf6 0%, #a855f7 100%)',
-      borderGradient: 'linear-gradient(135deg, #a78bfa 0%, #8b5cf6 50%, #6d28d9 100%)',
-      glowShadow: '0 0 18px rgba(139, 92, 246, 0.45)',
-      textClass: 'text-[#a78bfa]',
-      dotColor: '#8b5cf6',
+      barGradient: 'linear-gradient(90deg, #FB923C 0%, #F43F5E 100%)',
+      borderGradient: 'linear-gradient(135deg, #FB923C 0%, #F43F5E 55%, #EC4899 100%)',
+      glowShadow: '0 0 18px rgba(251, 146, 60, 0.42)',
+      textClass: 'text-orange-700 dark:text-orange-300',
+      dotColor: '#FB923C',
     };
   }
   return {
     label: 'Lowest (<5%)',
-    barGradient: 'linear-gradient(90deg, #ff4d5e 0%, #f43f5e 100%)',
-    borderGradient: 'linear-gradient(135deg, #ff4d5e 0%, #fb7185 50%, #e11d48 100%)',
-    glowShadow: '0 0 18px rgba(255, 77, 94, 0.48)',
-    textClass: 'text-[#ff4d5e]',
-    dotColor: '#ff4d5e',
+    barGradient: 'linear-gradient(90deg, #EC4899 0%, #A855F7 100%)',
+    borderGradient: 'linear-gradient(135deg, #EC4899 0%, #A855F7 55%, #7C3AED 100%)',
+    glowShadow: '0 0 18px rgba(236, 72, 153, 0.42)',
+    textClass: 'text-pink-700 dark:text-pink-300',
+    dotColor: '#EC4899',
   };
 }
 
 export const CATEGORY_TIERS: Record<string, ColorTier> = {
   Backend: {
     label: 'Backend',
-    barGradient: 'linear-gradient(90deg, #00ff9c 0%, #10b981 100%)',
-    borderGradient: 'linear-gradient(135deg, #00ff9c 0%, #10b981 100%)',
-    glowShadow: '0 0 18px rgba(0, 255, 156, 0.40)',
-    textClass: 'text-[#00ff9c]',
-    dotColor: '#00ff9c',
+    barGradient: 'linear-gradient(90deg, #35ACBE 0%, #7DE2DF 100%)',
+    borderGradient: 'linear-gradient(135deg, #7DE2DF 0%, #35ACBE 100%)',
+    glowShadow: '0 0 18px rgba(125, 226, 223, 0.42)',
+    textClass: 'text-[#187D8F] dark:text-[#7DE2DF]',
+    dotColor: '#7DE2DF',
   },
   Frontend: {
     label: 'Frontend',
-    barGradient: 'linear-gradient(90deg, #22d3ee 0%, #3b82f6 100%)',
-    borderGradient: 'linear-gradient(135deg, #22d3ee 0%, #3b82f6 100%)',
-    glowShadow: '0 0 18px rgba(34, 211, 238, 0.42)',
-    textClass: 'text-[#22d3ee]',
-    dotColor: '#22d3ee',
+    barGradient: 'linear-gradient(90deg, #F59E0B 0%, #FACC15 100%)',
+    borderGradient: 'linear-gradient(135deg, #FACC15 0%, #FB923C 100%)',
+    glowShadow: '0 0 18px rgba(250, 204, 21, 0.38)',
+    textClass: 'text-amber-700 dark:text-amber-300',
+    dotColor: '#FACC15',
   },
   Testing: {
     label: 'Testing',
-    barGradient: 'linear-gradient(90deg, #8b5cf6 0%, #ec4899 100%)',
-    borderGradient: 'linear-gradient(135deg, #a855f7 0%, #ec4899 100%)',
-    glowShadow: '0 0 18px rgba(168, 85, 247, 0.42)',
-    textClass: 'text-[#c084fc]',
-    dotColor: '#8b5cf6',
+    barGradient: 'linear-gradient(90deg, #EC4899 0%, #A855F7 100%)',
+    borderGradient: 'linear-gradient(135deg, #EC4899 0%, #A855F7 100%)',
+    glowShadow: '0 0 18px rgba(236, 72, 153, 0.40)',
+    textClass: 'text-pink-700 dark:text-pink-300',
+    dotColor: '#EC4899',
   },
   Database: {
     label: 'Database',
-    barGradient: 'linear-gradient(90deg, #f59e0b 0%, #fbbf24 100%)',
-    borderGradient: 'linear-gradient(135deg, #fbbf24 0%, #f59e0b 100%)',
-    glowShadow: '0 0 18px rgba(245, 158, 11, 0.42)',
-    textClass: 'text-amber-300',
-    dotColor: '#f59e0b',
+    barGradient: 'linear-gradient(90deg, #FB923C 0%, #F43F5E 100%)',
+    borderGradient: 'linear-gradient(135deg, #FB923C 0%, #F43F5E 100%)',
+    glowShadow: '0 0 18px rgba(244, 63, 94, 0.38)',
+    textClass: 'text-rose-700 dark:text-rose-300',
+    dotColor: '#F43F5E',
   },
   Tooling: {
     label: 'Tooling',
-    barGradient: 'linear-gradient(90deg, #60a5fa 0%, #818cf8 100%)',
-    borderGradient: 'linear-gradient(135deg, #60a5fa 0%, #8b5cf6 100%)',
-    glowShadow: '0 0 16px rgba(96, 165, 250, 0.36)',
-    textClass: 'text-sky-300',
-    dotColor: '#60a5fa',
+    barGradient: 'linear-gradient(90deg, #1A1D2E 0%, #35ACBE 100%)',
+    borderGradient: 'linear-gradient(135deg, #35ACBE 0%, #7DE2DF 100%)',
+    glowShadow: '0 0 16px rgba(53, 172, 190, 0.36)',
+    textClass: 'text-[#1A1D2E] dark:text-[#7DE2DF]',
+    dotColor: '#35ACBE',
   },
 };
 
@@ -211,7 +211,7 @@ export const TechGlyph: React.FC<{ name: string; className?: string }> = ({
             x="12"
             y="16.2"
             textAnchor="middle"
-            fill="#0a013e"
+            fill="#1A1D2E"
             fontSize="9.5"
             fontWeight="800"
             fontFamily="JetBrains Mono, monospace"
@@ -287,7 +287,7 @@ export const TechGlyph: React.FC<{ name: string; className?: string }> = ({
       return (
         <svg viewBox="0 0 24 24" fill="none" className={className} aria-hidden="true">
           <path d="M9 3h6M10 3v5.2L5.2 17.5A2 2 0 0 0 7 20.4h10a2 2 0 0 0 1.8-2.9L14 8.2V3" stroke="#38bdf8" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" />
-          <path d="M7.5 15.5h9" stroke="#00ff9c" strokeWidth="1.7" strokeLinecap="round" />
+          <path d="M7.5 15.5h9" stroke="#7DE2DF" strokeWidth="1.7" strokeLinecap="round" />
         </svg>
       );
 
@@ -327,7 +327,7 @@ export const TechGlyph: React.FC<{ name: string; className?: string }> = ({
             x="12"
             y="15"
             textAnchor="middle"
-            fill="#0a013e"
+            fill="#1A1D2E"
             fontSize="8.5"
             fontWeight="800"
             fontFamily="JetBrains Mono, monospace"
@@ -374,7 +374,7 @@ export const TechGlyph: React.FC<{ name: string; className?: string }> = ({
       return (
         <svg viewBox="0 0 24 24" fill="none" className={className} aria-hidden="true">
           <rect x="3" y="4.5" width="18" height="15" rx="3" stroke="#94a3b8" strokeWidth="1.6" fill="rgba(148,163,184,0.12)" />
-          <path d="m7.5 9.5 3 2.5-3 2.5M12 14.5h4.5" stroke="#00ff9c" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" />
+          <path d="m7.5 9.5 3 2.5-3 2.5M12 14.5h4.5" stroke="#7DE2DF" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" />
         </svg>
       );
 
