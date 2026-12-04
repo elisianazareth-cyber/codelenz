@@ -26,6 +26,8 @@ import type { PageId } from '../components/Navbar';
 import { StageCard } from '../components/StageCard';
 import { StatusBadge } from '../components/StatusBadge';
 import { GRAPH_PALETTE, SegmentedBar } from '../components/BarCharts';
+import { CityView } from '../components/city/CityView';
+import { isWebGLSupported } from '../components/city/CityCanvas';
 import {
   CATEGORY_TIERS,
   DEPENDENCY_CATALOG,
@@ -38,7 +40,9 @@ import {
 
 interface PipelinePageProps {
   run: PipelineRunStatus | null;
+  hydratedRunId?: string | null;
   onNavigate: (page: PageId) => void;
+  onOpenWorld?: () => void;
 }
 
 type DockMode = 'languages' | 'frameworks' | 'dependencies';
@@ -182,7 +186,21 @@ function buildTechStackSentence(analysis: RepoAnalysis): string {
   return `Built primarily with ${langClause}${fwClause}.`;
 }
 
-export const PipelinePage: React.FC<PipelinePageProps> = ({ run, onNavigate }) => {
+export const PipelinePage: React.FC<PipelinePageProps> = ({
+  run,
+  hydratedRunId = null,
+  onNavigate,
+  onOpenWorld,
+}) => {
+  const [viewMode, setViewMode] = useState<'city' | 'simple'>(() =>
+    isWebGLSupported() ? 'city' : 'simple'
+  );
+  const [webglFallbackNotice, setWebglFallbackNotice] = useState<string | null>(() =>
+    isWebGLSupported()
+      ? null
+      : 'WebGL is unavailable in this browser; displaying Simple view.'
+  );
+
   const stages = run?.stages?.length ? run.stages : DEFAULT_STAGES;
   const doneCount = stages.filter((s) => s.status === 'done').length;
   const progressPct = Math.round((doneCount / stages.length) * 100);
@@ -285,8 +303,29 @@ export const PipelinePage: React.FC<PipelinePageProps> = ({ run, onNavigate }) =
           Dependencies: analysis?.dependencies ?? [],
         };
 
+  if (viewMode === 'city') {
+    return (
+      <CityView
+        run={run}
+        hydratedRunId={hydratedRunId}
+        onNavigate={onNavigate}
+        onOpenWorld={onOpenWorld}
+        onSwitchToSimpleView={(reason) => {
+          if (reason) setWebglFallbackNotice(reason);
+          setViewMode('simple');
+        }}
+      />
+    );
+  }
+
   return (
     <div className="space-y-6">
+      {webglFallbackNotice && (
+        <div className="cl-card flex items-center justify-between gap-3 rounded-xl border-[#fbbf24]/50 px-4 py-2.5 font-mono text-xs text-[#fbbf24]">
+          <span>{webglFallbackNotice}</span>
+        </div>
+      )}
+
       {/* Header summary */}
       <div className="cl-card flex flex-wrap items-center justify-between gap-4 rounded-xl p-5">
         <div>
@@ -304,6 +343,16 @@ export const PipelinePage: React.FC<PipelinePageProps> = ({ run, onNavigate }) =
         </div>
 
         <div className="flex items-center gap-3">
+          <button
+            type="button"
+            onClick={() => {
+              setWebglFallbackNotice(null);
+              setViewMode('city');
+            }}
+            className="rounded-lg border border-[var(--cl-border)] bg-[var(--cl-surface-soft)] px-3 py-2 font-mono text-xs font-semibold text-[var(--cl-text)] transition hover:border-[var(--cl-border-strong)]"
+          >
+            3D City view
+          </button>
           <div className="text-right font-mono text-xs">
             <div className="font-semibold text-[var(--cl-accent-pink)]">{progressPct}% complete</div>
             <div className="text-[var(--cl-text-muted)]">

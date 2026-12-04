@@ -1,11 +1,13 @@
 import React, { useState } from 'react';
-import { ArrowRight, GitBranch, ShieldCheck, Sparkles, Terminal } from 'lucide-react';
+import { ArrowRight, GitBranch, Globe2, ShieldCheck, Sparkles, Terminal } from 'lucide-react';
 
 interface HomePageProps {
   initialRepoUrl: string;
   isSubmitting: boolean;
   error: string | null;
   onStartAnalysis: (repoUrl: string, numTasks: number) => void;
+  onOpenWorld?: () => void;
+  worldCityCount?: number;
 }
 
 const SAMPLE_REPOS = [
@@ -14,7 +16,7 @@ const SAMPLE_REPOS = [
   'https://github.com/vitejs/vite',
 ];
 
-const TASK_COUNTS = [3, 5, 8];
+const TASK_COUNTS = [3, 6, 8, 10];
 
 const HIGHLIGHTS = [
   {
@@ -48,9 +50,11 @@ export const HomePage: React.FC<HomePageProps> = ({
   isSubmitting,
   error,
   onStartAnalysis,
+  onOpenWorld,
+  worldCityCount = 0,
 }) => {
   const [repoUrl, setRepoUrl] = useState(initialRepoUrl);
-  const [numTasks, setNumTasks] = useState<number>(3);
+  const [numTasks, setNumTasks] = useState<number>(6);
   const [activeCard, setActiveCard] = useState<string>('stack');
 
   const handleSubmit = (e: React.FormEvent) => {
@@ -77,9 +81,22 @@ export const HomePage: React.FC<HomePageProps> = ({
         />
 
         <div className="relative z-10 mx-auto w-full max-w-5xl px-6 py-6 text-center sm:px-10 sm:py-8">
-          <div className="mb-3 inline-flex items-center gap-2 rounded-full border border-[var(--cl-border)] bg-[var(--cl-surface-strong)] px-4 py-1 font-mono text-xs text-[var(--cl-text)] backdrop-blur-sm">
-            <Sparkles className="h-3.5 w-3.5 text-[var(--cl-accent-pink)]" />
-            <span>Autonomous Repo Benchmark &amp; Validation Pipeline</span>
+          <div className="mb-3 flex flex-wrap items-center justify-center gap-2.5">
+            <div className="inline-flex items-center gap-2 rounded-full border border-[var(--cl-border)] bg-[var(--cl-surface-strong)] px-4 py-1 font-mono text-xs text-[var(--cl-text)] backdrop-blur-sm">
+              <Sparkles className="h-3.5 w-3.5 text-[var(--cl-accent-pink)]" />
+              <span>Autonomous Repo Benchmark &amp; Validation Pipeline</span>
+            </div>
+
+            {onOpenWorld && (
+              <button
+                type="button"
+                onClick={onOpenWorld}
+                className="inline-flex items-center gap-1.5 rounded-full border border-[#7DE2DF]/60 bg-[#35ACBE]/20 px-4 py-1 font-mono text-xs font-semibold text-[#7DE2DF] backdrop-blur-sm transition hover:bg-[#35ACBE]/35"
+              >
+                <Globe2 className="h-3.5 w-3.5" />
+                <span>World ({worldCityCount})</span>
+              </button>
+            )}
           </div>
 
           <h1 className="font-sans text-3xl font-bold tracking-tight text-[var(--cl-text)] sm:text-5xl lg:text-[52px] lg:leading-[1.08]">
