@@ -43,6 +43,10 @@ DEFAULT_TIMEOUT_SECONDS = 15
 DEFAULT_PYTHON_IMAGE = "python:3.11-slim"
 DEFAULT_NODE_IMAGE = "node:20-slim"
 DEFAULT_DOCKER_USER = "65534:65534"
+DEFAULT_MAX_FILES = 100
+DEFAULT_MAX_FILE_BYTES = 512 * 1024
+DEFAULT_MAX_TOTAL_BYTES = 2 * 1024 * 1024
+DEFAULT_MAX_OUTPUT_CHARS = 200_000
 
 
 @dataclass
@@ -85,6 +89,61 @@ def _allow_unsafe_subprocess_fallback() -> bool:
     }
 
 
+def _env_positive_int(name: str, default: int) -> int:
+    """Read a positive integer setting from the environment with fallback."""
+    raw = os.getenv(name)
+    if raw is None or not raw.strip():
+        return default
+    try:
+        return max(1, int(raw))
+    except ValueError:
+        return default
+
+
+def _truncate_output(text: str, stream_name: str, max_chars: int | None = None) -> tuple[str, bool]:
+    """Bound stdout/stderr size while preserving head and tail diagnostic context."""
+    limit = max_chars if max_chars is not None else _env_positive_int(
+        "SANDBOX_MAX_OUTPUT_CHARS", DEFAULT_MAX_OUTPUT_CHARS
+    )
+    if len(text) <= limit:
+        return text, False
+
+    marker_reserve = 96
+    usable = max(32, limit - marker_reserve)
+    head_len = usable // 2
+    tail_len = usable - head_len
+    omitted = len(text) - head_len - tail_len
+    marker = f"\n... [{stream_name} truncated: {omitted} chars omitted] ...\n"
+    return f"{text[:head_len]}{marker}{text[-tail_len:]}", True
+
+
+def _validate_input_limits(files: list[CodeFile]) -> None:
+    """Enforce sandbox file-count, per-file byte, and total payload byte limits."""
+    max_files = _env_positive_int("SANDBOX_MAX_FILES", DEFAULT_MAX_FILES)
+    max_file_bytes = _env_positive_int("SANDBOX_MAX_FILE_BYTES", DEFAULT_MAX_FILE_BYTES)
+    max_total_bytes = _env_positive_int("SANDBOX_MAX_TOTAL_BYTES", DEFAULT_MAX_TOTAL_BYTES)
+
+    if len(files) > max_files:
+        raise ValueError(
+            f"Sandbox input file count ({len(files)}) exceeds limit ({max_files})."
+        )
+
+    total_bytes = 0
+    for code_file in files:
+        file_bytes = len(code_file.content.encode("utf-8"))
+        if file_bytes > max_file_bytes:
+            raise ValueError(
+                f"Sandbox input file '{code_file.path}' size ({file_bytes} bytes) "
+                f"exceeds per-file limit ({max_file_bytes} bytes)."
+            )
+        total_bytes += file_bytes
+        if total_bytes > max_total_bytes:
+            raise ValueError(
+                f"Sandbox total input size ({total_bytes} bytes) exceeds limit "
+                f"({max_total_bytes} bytes)."
+            )
+
+
 def _validate_and_resolve_path(root: Path, raw_path: str) -> Path:
     """Resolve `raw_path` under `root`, rejecting any traversal or absolute paths."""
     if not raw_path or not raw_path.strip():
@@ -112,9 +171,18 @@ def _validate_and_resolve_path(root: Path, raw_path: str) -> Path:
 
 
 def _stage_files(root: Path, files: list[CodeFile]) -> None:
-    """Write validated solution and test files into the ephemeral sandbox directory."""
+    """Validate limits, check duplicate paths, and write files into the sandbox."""
+    _validate_input_limits(files)
+    seen_paths: dict[str, str] = {}
+
     for code_file in files:
         target = _validate_and_resolve_path(root, code_file.path)
+        rel_key = target.relative_to(root.resolve()).as_posix().lower()
+        if rel_key in seen_paths:
+            raise ValueError(
+                f"Duplicate file path in sandbox: '{code_file.path}' collides with '{seen_paths[rel_key]}'."
+            )
+        seen_paths[rel_key] = code_file.path
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_text(code_file.content, encoding="utf-8")
 
@@ -301,11 +369,13 @@ def _run_in_docker(
             stdin=subprocess.DEVNULL,
         )
         elapsed_ms = max(1, int((time.perf_counter() - start) * 1000))
-        errors = [proc.stderr.strip()] if proc.returncode != 0 and proc.stderr.strip() else []
+        stdout_bounded, _ = _truncate_output(proc.stdout, "stdout")
+        stderr_bounded, _ = _truncate_output(proc.stderr, "stderr")
+        errors = [stderr_bounded.strip()] if proc.returncode != 0 and stderr_bounded.strip() else []
         return SandboxExecutionOutput(
             exit_code=proc.returncode,
-            stdout=proc.stdout,
-            stderr=proc.stderr,
+            stdout=stdout_bounded,
+            stderr=stderr_bounded,
             runtime_ms=elapsed_ms,
             timed_out=False,
             errors=errors,
@@ -335,11 +405,13 @@ def _run_in_docker(
                 rm_exc,
             )
         elapsed_ms = max(1, int((time.perf_counter() - start) * 1000))
+        stdout_bounded, _ = _truncate_output(_decode_stream(exc.stdout), "stdout")
+        raw_err = _decode_stream(exc.stderr) or f"Docker sandbox execution exceeded {timeout_seconds}s timeout."
+        stderr_bounded, _ = _truncate_output(raw_err, "stderr")
         return SandboxExecutionOutput(
             exit_code=124,
-            stdout=_decode_stream(exc.stdout),
-            stderr=_decode_stream(exc.stderr)
-            or f"Docker sandbox execution exceeded {timeout_seconds}s timeout.",
+            stdout=stdout_bounded,
+            stderr=stderr_bounded,
             runtime_ms=elapsed_ms,
             timed_out=True,
             errors=cleanup_errors,
@@ -474,11 +546,13 @@ def _run_in_subprocess(
         try:
             stdout_text, stderr_text = proc.communicate(timeout=timeout_seconds)
             elapsed_ms = max(1, int((time.perf_counter() - start) * 1000))
-            errors = [stderr_text.strip()] if proc.returncode != 0 and stderr_text.strip() else []
+            stdout_bounded, _ = _truncate_output(stdout_text, "stdout")
+            stderr_bounded, _ = _truncate_output(stderr_text, "stderr")
+            errors = [stderr_bounded.strip()] if proc.returncode != 0 and stderr_bounded.strip() else []
             return SandboxExecutionOutput(
                 exit_code=proc.returncode,
-                stdout=stdout_text,
-                stderr=stderr_text,
+                stdout=stdout_bounded,
+                stderr=stderr_bounded,
                 runtime_ms=elapsed_ms,
                 timed_out=False,
                 errors=errors,
@@ -490,12 +564,13 @@ def _run_in_subprocess(
             except (OSError, subprocess.SubprocessError):
                 rem_out, rem_err = "", ""
             elapsed_ms = max(1, int((time.perf_counter() - start) * 1000))
-            stdout_final = _decode_stream(exc.stdout) or rem_out
-            stderr_final = (
+            stdout_final, _ = _truncate_output(_decode_stream(exc.stdout) or rem_out, "stdout")
+            raw_stderr = (
                 _decode_stream(exc.stderr)
                 or rem_err
                 or f"Sandbox execution exceeded {timeout_seconds}s timeout."
             )
+            stderr_final, _ = _truncate_output(raw_stderr, "stderr")
             return SandboxExecutionOutput(
                 exit_code=124,
                 stdout=stdout_final,

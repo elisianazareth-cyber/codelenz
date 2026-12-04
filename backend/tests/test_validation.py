@@ -11,7 +11,12 @@ import pytest
 
 from backend.modules.validation import build_report, run_in_sandbox, validate
 from backend.modules.validation import sandbox as sandbox_mod
-from backend.modules.validation.report import compute_diversity_score
+from backend.modules.validation.report import (
+    compute_diversity_score,
+    compute_failure_breakdown,
+    compute_runtime_analytics,
+)
+from backend.modules.validation.validator import classify_error, classify_errors
 from backend.shared.schemas import CodeFile, Report, Solution, ValidationResult
 from backend.shared.schemas import TestSuite as TaskTestSuite
 
@@ -340,7 +345,7 @@ def test_validate_pytest_skipped_tests_cannot_pass(monkeypatch: pytest.MonkeyPat
     assert any("skipped" in err.lower() for err in res_all_skipped.errors)
 
     partial_skipped = TaskTestSuite(
-        task_id="py-skip-002",
+        task_id="py-skip-001",
         framework="pytest",
         files=[
             CodeFile(
@@ -553,3 +558,402 @@ def test_empty_inputs(monkeypatch: pytest.MonkeyPatch) -> None:
     assert empty_report.reliability_score == 0.0
     assert empty_report.diversity_score == 0.0
     assert empty_report.per_task_results == []
+
+
+def test_duplicate_file_path_detection(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Feature 1: Detect exact and case-colliding duplicate file paths in sandbox."""
+    monkeypatch.setenv("SANDBOX_USE_DOCKER", "false")
+    monkeypatch.delenv("CODELENZ_USE_MOCK_VALIDATION", raising=False)
+
+    with pytest.raises(ValueError, match="Duplicate file path"):
+        run_in_sandbox(
+            solution_files=[
+                CodeFile(path="pkg/mod.py", content="X = 1\n"),
+                CodeFile(path="pkg/MOD.py", content="X = 2\n"),
+            ],
+            test_files=[CodeFile(path="test_mod.py", content="def test_x(): assert True\n")],
+        )
+
+    res = validate(
+        Solution(
+            task_id="dup-001",
+            language="Python",
+            files=[CodeFile(path="app.py", content="X = 1\n")],
+        ),
+        TaskTestSuite(
+            task_id="dup-001",
+            framework="pytest",
+            files=[CodeFile(path="app.py", content="def test_x(): assert True\n")],
+        ),
+    )
+    assert res.passed is False
+    assert any("Duplicate file path" in err for err in res.errors)
+
+
+def test_sandbox_input_size_limits(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Feature 2: Enforce file count, per-file byte size, and total payload limits."""
+    monkeypatch.setenv("SANDBOX_USE_DOCKER", "false")
+    monkeypatch.delenv("CODELENZ_USE_MOCK_VALIDATION", raising=False)
+
+    monkeypatch.setenv("SANDBOX_MAX_FILES", "2")
+    with pytest.raises(ValueError, match="file count"):
+        run_in_sandbox(
+            solution_files=[
+                CodeFile(path="a.py", content="a = 1\n"),
+                CodeFile(path="b.py", content="b = 2\n"),
+            ],
+            test_files=[CodeFile(path="test_a.py", content="def test_a(): assert True\n")],
+        )
+
+    monkeypatch.setenv("SANDBOX_MAX_FILES", "10")
+    monkeypatch.setenv("SANDBOX_MAX_FILE_BYTES", "20")
+    res_file_limit = validate(
+        Solution(
+            task_id="size-001",
+            language="Python",
+            files=[CodeFile(path="big.py", content="x = '" + ("a" * 50) + "'\n")],
+        ),
+        TaskTestSuite(
+            task_id="size-001",
+            framework="pytest",
+            files=[CodeFile(path="test_big.py", content="def test_b(): assert True\n")],
+        ),
+    )
+    assert res_file_limit.passed is False
+    assert any("per-file limit" in err for err in res_file_limit.errors)
+
+    monkeypatch.setenv("SANDBOX_MAX_FILE_BYTES", "1000")
+    monkeypatch.setenv("SANDBOX_MAX_TOTAL_BYTES", "40")
+    with pytest.raises(ValueError, match="total input size"):
+        run_in_sandbox(
+            solution_files=[CodeFile(path="a.py", content="a = '12345678901234567890'\n")],
+            test_files=[CodeFile(path="test_a.py", content="def test_a(): assert True\n")],
+        )
+
+
+def test_validate_task_id_consistency(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Feature 3: Reject mismatched or empty task_ids between Solution and TestSuite."""
+    monkeypatch.delenv("CODELENZ_USE_MOCK_VALIDATION", raising=False)
+
+    mismatch = validate(
+        Solution(
+            task_id="task-A",
+            language="Python",
+            files=[CodeFile(path="a.py", content="X = 1\n")],
+        ),
+        TaskTestSuite(
+            task_id="task-B",
+            framework="pytest",
+            files=[CodeFile(path="test_a.py", content="def test_a(): assert True\n")],
+        ),
+    )
+    assert mismatch.passed is False
+    assert mismatch.tests_total == 0
+    assert any("Task ID mismatch" in err for err in mismatch.errors)
+
+    empty_id = validate(
+        Solution(
+            task_id="   ",
+            language="Python",
+            files=[CodeFile(path="a.py", content="X = 1\n")],
+        ),
+        TaskTestSuite(
+            task_id="task-B",
+            framework="pytest",
+            files=[CodeFile(path="test_a.py", content="def test_a(): assert True\n")],
+        ),
+    )
+    assert empty_id.passed is False
+    assert any("Empty task_id" in err for err in empty_id.errors)
+
+
+def test_validate_framework_extension_and_empty_file_content(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Feature 4: Validate framework-to-extension compatibility and individual empty files."""
+    monkeypatch.setenv("SANDBOX_USE_DOCKER", "false")
+    monkeypatch.delenv("CODELENZ_USE_MOCK_VALIDATION", raising=False)
+
+    ext_mismatch = validate(
+        Solution(
+            task_id="ext-001",
+            language="TypeScript",
+            files=[CodeFile(path="sum.ts", content="export const sum = (a: number, b: number) => a + b;\n")],
+        ),
+        TaskTestSuite(
+            task_id="ext-001",
+            framework="pytest",
+            files=[CodeFile(path="sum.test.ts", content="it('works', () => {});\n")],
+        ),
+    )
+    assert ext_mismatch.passed is False
+    assert any("does not match test files" in err for err in ext_mismatch.errors)
+
+    empty_individual = validate(
+        Solution(
+            task_id="empty-file-001",
+            language="Python",
+            files=[
+                CodeFile(path="pkg/__init__.py", content=""),
+                CodeFile(path="pkg/mod.py", content="   \n  "),
+            ],
+        ),
+        TaskTestSuite(
+            task_id="empty-file-001",
+            framework="pytest",
+            files=[CodeFile(path="test_mod.py", content="def test_ok(): assert True\n")],
+        ),
+    )
+    assert empty_individual.passed is False
+    assert any("Empty source or test file(s)" in err and "pkg/mod.py" in err for err in empty_individual.errors)
+
+    # Empty __init__.py alongside valid code should still pass.
+    valid_pkg = validate(
+        Solution(
+            task_id="pkg-ok-001",
+            language="Python",
+            files=[
+                CodeFile(path="pkg/__init__.py", content=""),
+                CodeFile(path="pkg/mod.py", content="VAL = 7\n"),
+            ],
+        ),
+        TaskTestSuite(
+            task_id="pkg-ok-001",
+            framework="pytest",
+            files=[CodeFile(path="test_mod.py", content="from pkg.mod import VAL\n\ndef test_v(): assert VAL == 7\n")],
+        ),
+    )
+    assert valid_pkg.passed is True
+
+
+def test_validate_malformed_js_json_output(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Feature 5: Handle malformed JSON schemas and noisy stdout braces without crashing."""
+    monkeypatch.delenv("CODELENZ_USE_MOCK_VALIDATION", raising=False)
+
+    sol = Solution(
+        task_id="js-bad-json",
+        language="TypeScript",
+        files=[CodeFile(path="a.ts", content="export const x = 1;\n")],
+    )
+    suite = TaskTestSuite(
+        task_id="js-bad-json",
+        framework="vitest",
+        files=[CodeFile(path="a.test.ts", content="it('x', () => {});\n")],
+    )
+
+    # Corrupted field types inside JSON payload must not raise TypeError/ValueError/IndexError.
+    corrupted = {
+        "numTotalTests": "not-an-int",
+        "numPassedTests": None,
+        "testResults": "not-a-list",
+    }
+    monkeypatch.setattr(
+        "backend.modules.validation.validator.run_in_sandbox",
+        lambda **kwargs: sandbox_mod.SandboxExecutionOutput(
+            exit_code=0,
+            stdout=json.dumps(corrupted),
+            stderr="",
+            runtime_ms=30,
+        ),
+    )
+    res_corrupted = validate(sol, suite)
+    assert res_corrupted.passed is False
+    assert any("Malformed JSON test report" in err for err in res_corrupted.errors)
+
+    # Empty failureMessages string + noisy leading/trailing braces in stdout.
+    noisy_stdout = (
+        "log: {init: true}\n"
+        + json.dumps(
+            {
+                "numTotalTests": 1,
+                "numPassedTests": 0,
+                "numFailedTests": 1,
+                "success": False,
+                "testResults": [
+                    {
+                        "status": "failed",
+                        "assertionResults": [
+                            {"status": "failed", "title": "case 1", "failureMessages": [""]}
+                        ],
+                    }
+                ],
+            }
+        )
+        + "\nlog: {done}\n"
+    )
+    monkeypatch.setattr(
+        "backend.modules.validation.validator.run_in_sandbox",
+        lambda **kwargs: sandbox_mod.SandboxExecutionOutput(
+            exit_code=1,
+            stdout=noisy_stdout,
+            stderr="",
+            runtime_ms=42,
+        ),
+    )
+    res_noisy = validate(sol, suite)
+    assert res_noisy.passed is False
+    assert res_noisy.tests_total == 1
+    assert res_noisy.tests_passed == 0
+    assert any("case 1" in err for err in res_noisy.errors)
+
+
+def test_validate_test_count_consistency(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Feature 6: Detect and fail inconsistent test counts in Jest/Vitest and pytest."""
+    monkeypatch.delenv("CODELENZ_USE_MOCK_VALIDATION", raising=False)
+
+    sol = Solution(
+        task_id="count-001",
+        language="TypeScript",
+        files=[CodeFile(path="a.ts", content="export const x = 1;\n")],
+    )
+    suite = TaskTestSuite(
+        task_id="count-001",
+        framework="jest",
+        files=[CodeFile(path="a.test.js", content="test('x', () => {});\n")],
+    )
+
+    inconsistent_payload = {
+        "numTotalTests": 2,
+        "numPassedTests": 5,
+        "numFailedTests": 0,
+        "success": True,
+        "testResults": [],
+    }
+    monkeypatch.setattr(
+        "backend.modules.validation.validator.run_in_sandbox",
+        lambda **kwargs: sandbox_mod.SandboxExecutionOutput(
+            exit_code=0,
+            stdout=json.dumps(inconsistent_payload),
+            stderr="",
+            runtime_ms=25,
+        ),
+    )
+    res_js = validate(sol, suite)
+    assert res_js.passed is False
+    assert res_js.tests_passed <= res_js.tests_total
+    assert any("Inconsistent test counts" in err for err in res_js.errors)
+
+    # Pytest reporting exit code 0 while item lines contain FAILED.
+    py_sol = Solution(
+        task_id="count-py-001",
+        language="Python",
+        files=[CodeFile(path="a.py", content="X = 1\n")],
+    )
+    py_suite = TaskTestSuite(
+        task_id="count-py-001",
+        framework="pytest",
+        files=[CodeFile(path="test_a.py", content="def test_a(): assert True\n")],
+    )
+    monkeypatch.setattr(
+        "backend.modules.validation.validator.run_in_sandbox",
+        lambda **kwargs: sandbox_mod.SandboxExecutionOutput(
+            exit_code=0,
+            stdout="test_a.py::test_a FAILED\n=== 1 passed in 0.01s ===\n",
+            stderr="",
+            runtime_ms=20,
+        ),
+    )
+    res_py = validate(py_sol, py_suite)
+    assert res_py.passed is False
+    assert any("Inconsistent test counts" in err for err in res_py.errors)
+
+
+def test_structured_error_classification() -> None:
+    """Feature 7: Classify validation errors into canonical categories."""
+    assert classify_error("Timeout after 15s") == "timeout"
+    assert classify_error("Unsafe file path outside sandbox: ../x.py") == "security_violation"
+    assert classify_error("Task ID mismatch: solution 'a' vs test suite 'b'.") == "input_validation"
+    assert classify_error("Missing test framework 'vitest': not found") == "missing_framework"
+    assert classify_error("E   SyntaxError: invalid syntax") == "syntax_error"
+    assert classify_error("ModuleNotFoundError: No module named 'foo'") == "import_error"
+    assert classify_error("Malformed JSON test report from jest: invalid") == "malformed_output"
+    assert classify_error("FAILED test_x - AssertionError: expected 1") == "assertion_failure"
+    assert classify_error("ZeroDivisionError: division by zero") == "runtime_error"
+
+    grouped = classify_errors(
+        [
+            "Timeout after 10s",
+            "E   SyntaxError: bad",
+            "FAILED test_a - AssertionError: x",
+            "FAILED test_b - AssertionError: y",
+        ]
+    )
+    assert grouped == {"timeout": 1, "syntax_error": 1, "assertion_failure": 2}
+
+
+def test_sandbox_output_size_protection(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Feature 8: Bound noisy stdout/stderr while preserving head and tail context."""
+    monkeypatch.setenv("SANDBOX_MAX_OUTPUT_CHARS", "300")
+
+    out = run_in_sandbox(
+        solution_files=[
+            CodeFile(
+                path="noisy.py",
+                content=(
+                    "def spam():\n"
+                    "    print('HEAD_MARKER')\n"
+                    "    for i in range(500):\n"
+                    "        print(f'noise-line-{i}-' + 'x' * 40)\n"
+                    "    print('TAIL_MARKER')\n"
+                ),
+            )
+        ],
+        test_files=[
+            CodeFile(
+                path="test_noisy.py",
+                content="from noisy import spam\n\ndef test_spam():\n    spam()\n    assert True\n",
+            )
+        ],
+        command=[sys.executable, "-m", "pytest", "-s", "-q"],
+        timeout_seconds=10,
+        use_docker=False,
+    )
+    assert out.exit_code == 0
+    assert len(out.stdout) <= 300
+    assert "truncated:" in out.stdout
+    assert "HEAD_MARKER" in out.stdout
+    assert "1 passed" in out.stdout
+
+
+def test_report_runtime_analytics_and_failure_breakdown() -> None:
+    """Features 9 & 10: Include runtime analytics and failure breakdown in Report.summary."""
+    results = [
+        ValidationResult(task_id="t1", passed=True, tests_total=4, tests_passed=4, runtime_ms=50, errors=[]),
+        ValidationResult(
+            task_id="t2",
+            passed=False,
+            tests_total=3,
+            tests_passed=1,
+            runtime_ms=250,
+            errors=["FAILED test_x - AssertionError: mismatch"],
+        ),
+        ValidationResult(
+            task_id="t3",
+            passed=False,
+            tests_total=0,
+            tests_passed=0,
+            runtime_ms=600,
+            errors=["Timeout after 15s"],
+        ),
+    ]
+
+    rt = compute_runtime_analytics(results)
+    assert rt == {
+        "total_ms": 900,
+        "avg_ms": 300.0,
+        "min_ms": 50,
+        "max_ms": 600,
+        "slowest_task_id": "t3",
+    }
+
+    breakdown = compute_failure_breakdown(results)
+    assert breakdown == {"assertion_failure": 1, "timeout": 1}
+
+    report = build_report(results)
+    assert "Runtime: total 900ms, avg 300.0ms, min 50ms, max 600ms (slowest: t3)." in report.summary
+    assert "Failures: 2 (assertion_failure: 1, timeout: 1)." in report.summary
+
+    passing_only = [results[0]]
+    clean_report = build_report(passing_only)
+    assert "Runtime: total 50ms" in clean_report.summary
+    assert "Failures:" not in clean_report.summary
