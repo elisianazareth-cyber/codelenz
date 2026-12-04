@@ -15,7 +15,15 @@
       "Isolates quotas independently across distinct client_id values."
     ],
     "difficulty": "easy",
-    "language": "Python"
+    "language": "Python",
+    "priority": "high",
+    "estimated_time_minutes": 45,
+    "learning_objectives": [
+      "Implement sliding-window rate limiting using monotonic timestamps and deque pruning.",
+      "Design stateful per-client quota tracking with deterministic clock injection for testing."
+    ],
+    "dependencies": [],
+    "category": "feature"
   },
   {
     "id": "task-002",
@@ -33,7 +41,15 @@
       "Returns a new object without mutating the original input payload."
     ],
     "difficulty": "medium",
-    "language": "TypeScript"
+    "language": "TypeScript",
+    "priority": "high",
+    "estimated_time_minutes": 60,
+    "learning_objectives": [
+      "Enforce runtime input sanitization and allowlist filtering in TypeScript.",
+      "Implement immutable recursive object transformation and structured validation errors."
+    ],
+    "dependencies": [],
+    "category": "security"
   },
   {
     "id": "task-003",
@@ -51,6 +67,118 @@
       "Raises DeliveryExhaustedError after max_retries consecutive 5xx failures."
     ],
     "difficulty": "hard",
-    "language": "Python"
+    "language": "Python",
+    "priority": "high",
+    "estimated_time_minutes": 110,
+    "learning_objectives": [
+      "Build idempotent async HTTP dispatchers using deduplication keys.",
+      "Implement bounded exponential backoff with jitter and status-code-aware retry policies."
+    ],
+    "dependencies": [
+      "Sliding Window Rate Limiter"
+    ],
+    "category": "performance"
+  },
+  {
+    "id": "task-004",
+    "title": "Health Check Response Formatter",
+    "problem_statement": "Add a lightweight status formatter utility that normalizes component health checks into a deterministic summary payload with overall readiness status.",
+    "requirements": [
+      "Accept a mapping of component names to boolean readiness flags.",
+      "Mark overall status as degraded when any non-critical check is False.",
+      "Return ISO-8601 UTC timestamp alongside sorted component statuses."
+    ],
+    "acceptance_criteria": [
+      "Returns status 'ok' when all provided component checks are True.",
+      "Returns status 'degraded' and lists failing component names when any check is False.",
+      "Produces deterministic component ordering regardless of input dict insertion order."
+    ],
+    "difficulty": "easy",
+    "language": "Python",
+    "priority": "medium",
+    "estimated_time_minutes": 30,
+    "learning_objectives": [
+      "Design deterministic health-check aggregation payloads in Python.",
+      "Generate timezone-aware UTC ISO-8601 timestamps cleanly."
+    ],
+    "dependencies": [],
+    "category": "feature"
+  },
+  {
+    "id": "task-005",
+    "title": "Pipeline Stage Reducer Refactor",
+    "problem_statement": "Refactor duplicated stage status transition logic into a pure state reducer that validates allowed stage transitions from pending to running, done, or failed.",
+    "requirements": [
+      "Centralize valid status transitions into an explicit transition map.",
+      "Prevent invalid backward transitions from done to pending without reset.",
+      "Preserve existing stage timestamps and error metadata immutably."
+    ],
+    "acceptance_criteria": [
+      "Allows pending -> running -> done and pending -> running -> failed transitions.",
+      "Raises InvalidTransitionError when attempting done -> running directly.",
+      "Leaves input stage objects unmodified by returning updated copies."
+    ],
+    "difficulty": "medium",
+    "language": "Python",
+    "priority": "medium",
+    "estimated_time_minutes": 55,
+    "learning_objectives": [
+      "Apply finite-state machine validation to workflow stage transitions.",
+      "Eliminate duplicated state-update branches with immutable pure functions."
+    ],
+    "dependencies": [],
+    "category": "refactoring"
+  },
+  {
+    "id": "task-006",
+    "title": "Unit Test Suite for Request Sanitizer",
+    "problem_statement": "Write comprehensive unit tests covering edge cases in payload sanitization, including deeply nested arrays, prototype-pollution keys, and missing required fields.",
+    "requirements": [
+      "Test recursive trimming across nested objects and string arrays.",
+      "Verify dangerous keys like __proto__ and constructor are stripped.",
+      "Assert exact missing field names reported on ValidationError."
+    ],
+    "acceptance_criteria": [
+      "All boundary cases pass including empty strings, null values, and nested arrays.",
+      "Confirms __proto__ and undeclared keys are absent from sanitized output.",
+      "Asserts ValidationError lists every missing required property in order."
+    ],
+    "difficulty": "easy",
+    "language": "TypeScript",
+    "priority": "medium",
+    "estimated_time_minutes": 35,
+    "learning_objectives": [
+      "Write isolated boundary-value unit tests for input validation utilities.",
+      "Verify prototype-pollution defenses using negative security test cases."
+    ],
+    "dependencies": [
+      "Typed Request Payload Sanitizer"
+    ],
+    "category": "testing"
+  },
+  {
+    "id": "task-007",
+    "title": "Zero-Copy Streaming JSONL Export",
+    "problem_statement": "Implement a memory-bounded streaming exporter that serializes large benchmark run collections into newline-delimited JSON chunks without buffering the entire payload.",
+    "requirements": [
+      "Yield encoded JSONL lines incrementally via an iterator or async generator.",
+      "Support optional field projection to exclude verbose source code blobs.",
+      "Handle broken-pipe or early consumer close cleanly without resource leaks."
+    ],
+    "acceptance_criteria": [
+      "Streams 10,000 records while keeping peak memory below 16 MB above baseline.",
+      "Produces valid UTF-8 JSON per line parseable line-by-line.",
+      "Omits excluded fields from every serialized record when projection is specified."
+    ],
+    "difficulty": "hard",
+    "language": "Python",
+    "priority": "low",
+    "estimated_time_minutes": 120,
+    "learning_objectives": [
+      "Use Python generators for constant-memory streaming serialization.",
+      "Optimize JSON throughput and selective field projection for large datasets."
+    ],
+    "dependencies": [],
+    "category": "performance"
   }
 ]

@@ -9,7 +9,7 @@ import { HomePage } from './pages/HomePage';
 import { PipelinePage } from './pages/PipelinePage';
 import { ReportPage } from './pages/ReportPage';
 import { TasksPage } from './pages/TasksPage';
-import type { PipelineRunStatus, Report } from './types/api';
+import type { ExperienceLevel, PipelineRunStatus, Report } from './types/api';
 
 function getPathMode(pathname: string): AuthMode | null {
   if (pathname === '/login') return 'login';
@@ -62,12 +62,16 @@ export const App: React.FC = () => {
     return () => window.clearInterval(timer);
   }, [run?.run_id, run?.status]);
 
-  const handleStartAnalysis = async (url: string, numTasks = 3) => {
+  const handleStartAnalysis = async (
+    url: string,
+    numTasks = 3,
+    experienceLevel: ExperienceLevel = 'intermediate'
+  ) => {
     setIsSubmitting(true);
     setError(null);
     setRepoUrl(url);
     try {
-      const initialRun = await runPipeline(url, numTasks);
+      const initialRun = await runPipeline(url, numTasks, experienceLevel);
       setRun(initialRun);
       setSelectedTaskId(null);
       setActivePage('pipeline');

@@ -1,11 +1,16 @@
 import React, { useState } from 'react';
 import { ArrowRight, GitBranch, ShieldCheck, Sparkles, Terminal } from 'lucide-react';
+import type { ExperienceLevel } from '../types/api';
 
 interface HomePageProps {
   initialRepoUrl: string;
   isSubmitting: boolean;
   error: string | null;
-  onStartAnalysis: (repoUrl: string, numTasks: number) => void;
+  onStartAnalysis: (
+    repoUrl: string,
+    numTasks: number,
+    experienceLevel: ExperienceLevel
+  ) => void;
 }
 
 const SAMPLE_REPOS = [
@@ -15,6 +20,12 @@ const SAMPLE_REPOS = [
 ];
 
 const TASK_COUNTS = [3, 5, 8];
+
+const EXPERIENCE_LEVELS: Array<{ id: ExperienceLevel; label: string }> = [
+  { id: 'beginner', label: 'Beginner' },
+  { id: 'intermediate', label: 'Intermediate' },
+  { id: 'advanced', label: 'Advanced' },
+];
 
 const HIGHLIGHTS = [
   {
@@ -51,12 +62,13 @@ export const HomePage: React.FC<HomePageProps> = ({
 }) => {
   const [repoUrl, setRepoUrl] = useState(initialRepoUrl);
   const [numTasks, setNumTasks] = useState<number>(3);
+  const [experienceLevel, setExperienceLevel] = useState<ExperienceLevel>('intermediate');
   const [activeCard, setActiveCard] = useState<string>('stack');
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!repoUrl.trim() || isSubmitting) return;
-    onStartAnalysis(repoUrl.trim(), numTasks);
+    onStartAnalysis(repoUrl.trim(), numTasks, experienceLevel);
   };
 
   return (
@@ -142,6 +154,30 @@ export const HomePage: React.FC<HomePageProps> = ({
               </button>
             </div>
           </form>
+
+          <div className="mx-auto mt-3 flex max-w-3xl flex-wrap items-center justify-center gap-2 text-xs">
+            <span className="font-mono text-[var(--cl-text-secondary)]">Skill Level:</span>
+            <div
+              className="inline-flex items-center rounded-lg border border-[var(--cl-border)] bg-[var(--cl-surface-soft)] p-1 font-mono"
+              role="group"
+              aria-label="Developer Experience Level"
+            >
+              {EXPERIENCE_LEVELS.map((lvl) => (
+                <button
+                  key={lvl.id}
+                  type="button"
+                  onClick={() => setExperienceLevel(lvl.id)}
+                  className={`rounded-md px-3 py-1 text-xs transition ${
+                    experienceLevel === lvl.id
+                      ? 'bg-[var(--cl-accent)] font-semibold text-white'
+                      : 'text-[var(--cl-text-muted)] hover:text-[var(--cl-text)]'
+                  }`}
+                >
+                  {lvl.label}
+                </button>
+              ))}
+            </div>
+          </div>
 
           {error && (
             <p className="mx-auto mt-2.5 max-w-3xl rounded-lg border border-rose-500/50 bg-rose-500/15 px-4 py-2 font-mono text-xs text-[var(--cl-danger)]">

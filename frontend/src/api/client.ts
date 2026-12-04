@@ -1,4 +1,4 @@
-import type { PipelineRunStatus, Report } from '../types/api';
+import type { ExperienceLevel, PipelineRunStatus, Report } from '../types/api';
 
 const API_BASE = (import.meta.env.VITE_API_URL as string | undefined) || 'http://localhost:8000';
 
@@ -15,10 +15,18 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   return (await res.json()) as T;
 }
 
-export async function runPipeline(repoUrl: string, numTasks = 3): Promise<PipelineRunStatus> {
+export async function runPipeline(
+  repoUrl: string,
+  numTasks = 3,
+  experienceLevel: ExperienceLevel = 'intermediate'
+): Promise<PipelineRunStatus> {
   return request<PipelineRunStatus>('/run-pipeline', {
     method: 'POST',
-    body: JSON.stringify({ repo_url: repoUrl, num_tasks: numTasks }),
+    body: JSON.stringify({
+      repo_url: repoUrl,
+      num_tasks: numTasks,
+      experience_level: experienceLevel,
+    }),
   });
 }
 
