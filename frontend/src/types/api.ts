@@ -47,6 +47,19 @@ export interface RepoAnalysis {
 
 export type DifficultyLevel = 'easy' | 'medium' | 'hard';
 
+export type ExperienceLevel = 'beginner' | 'intermediate' | 'advanced';
+
+export type TaskPriority = 'high' | 'medium' | 'low';
+
+export type TaskCategory =
+  | 'feature'
+  | 'bug_fix'
+  | 'refactoring'
+  | 'security'
+  | 'testing'
+  | 'documentation'
+  | 'performance';
+
 export interface Task {
   id: string;
   title: string;
@@ -55,6 +68,11 @@ export interface Task {
   acceptance_criteria: string[];
   difficulty: DifficultyLevel;
   language: string;
+  priority: TaskPriority;
+  estimated_time_minutes: number;
+  learning_objectives: string[];
+  dependencies: string[];
+  category: TaskCategory;
 }
 
 export interface CodeFile {
@@ -104,6 +122,7 @@ export interface StageState {
 export interface PipelineRunStatus {
   run_id: string;
   repo_url: string;
+  experience_level?: ExperienceLevel;
   status: StageStatus;
   stages: StageState[];
   analysis: RepoAnalysis | null;

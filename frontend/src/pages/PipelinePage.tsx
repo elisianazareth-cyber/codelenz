@@ -298,7 +298,7 @@ export const PipelinePage: React.FC<PipelinePageProps> = ({ run, onNavigate }) =
           </div>
           <p className="mt-1 font-mono text-xs text-[var(--cl-text-secondary)]">
             {run
-              ? `Run ${run.run_id} · ${run.repo_url}`
+              ? `Run ${run.run_id} · ${run.repo_url}${run.experience_level ? ` · ${run.experience_level}` : ''}`
               : 'Start an analysis from the Home page to watch live stages.'}
           </p>
         </div>
