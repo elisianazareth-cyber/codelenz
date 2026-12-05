@@ -13,6 +13,7 @@ from backend.modules.solution_test_gen import generate_solution, generate_tests
 from backend.modules.task_generator import generate_tasks
 from backend.modules.validation import build_report, validate
 from backend.orchestrator.pipeline import orchestrator
+from backend.modules.insights.router import router as insights_router
 from backend.shared.schemas import (
     AnalyzeRequest,
     GenerateTasksRequest,
@@ -34,6 +35,7 @@ app = FastAPI(
     description="Repository analysis, benchmark task generation, independent test synthesis, and sandbox validation.",
     version="0.1.0",
 )
+app.include_router(insights_router)
 
 cors_origins = os.getenv(
     "CORS_ORIGINS", "http://localhost:5173,http://127.0.0.1:5173"

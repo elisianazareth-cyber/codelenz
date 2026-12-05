@@ -302,7 +302,7 @@ export const FloatingIsland: React.FC<FloatingIslandProps> = ({
         const summary = summaryMap.get(spec.stage);
         const builtCount = summary?.built ?? 0;
         const missingCount = summary?.notConstructed ?? 0;
-        const borderThickness = 0.22;
+        const borderThickness = 0.08;
 
         return (
           <group key={spec.stage} position={[cx, 0, cz]}>
@@ -315,19 +315,19 @@ export const FloatingIsland: React.FC<FloatingIslandProps> = ({
             {/* District colored border frame */}
             <mesh position={[0, 0.018, -h / 2]}>
               <boxGeometry args={[w + borderThickness, 0.036, borderThickness]} />
-              <meshStandardMaterial color={spec.accent} roughness={0.5} />
+              <meshStandardMaterial color={spec.accent} emissive={spec.accent} emissiveIntensity={0.42} roughness={0.5} />
             </mesh>
             <mesh position={[0, 0.018, h / 2]}>
               <boxGeometry args={[w + borderThickness, 0.036, borderThickness]} />
-              <meshStandardMaterial color={spec.accent} roughness={0.5} />
+              <meshStandardMaterial color={spec.accent} emissive={spec.accent} emissiveIntensity={0.42} roughness={0.5} />
             </mesh>
             <mesh position={[-w / 2, 0.018, 0]}>
               <boxGeometry args={[borderThickness, 0.036, h + borderThickness]} />
-              <meshStandardMaterial color={spec.accent} roughness={0.5} />
+              <meshStandardMaterial color={spec.accent} emissive={spec.accent} emissiveIntensity={0.42} roughness={0.5} />
             </mesh>
             <mesh position={[w / 2, 0.018, 0]}>
               <boxGeometry args={[borderThickness, 0.036, h + borderThickness]} />
-              <meshStandardMaterial color={spec.accent} roughness={0.5} />
+              <meshStandardMaterial color={spec.accent} emissive={spec.accent} emissiveIntensity={0.42} roughness={0.5} />
             </mesh>
 
             {/* 4 Corner Pillars */}

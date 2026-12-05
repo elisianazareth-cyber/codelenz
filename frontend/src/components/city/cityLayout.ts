@@ -10,6 +10,8 @@ import type {
   TestSuite,
   ValidationResult,
 } from '../../types/api';
+import { stableCityPlotIndex } from '../../utils/cityPersistence';
+import { STAGE_COLORS } from '../../utils/stageColors';
 
 export type PlaceStage =
   | 'analysis'
@@ -34,15 +36,38 @@ export type PlaceKind =
   | 'school'
   | 'lab'
   | 'stadium'
-  | 'monument';
+  | 'monument'
+  | 'inspection-hall';
 
 export type PlaceStatus =
   | 'built'
   | 'constructing'
+  | 'demolishing'
   | 'stalled'
   | 'not-constructed'
   | 'passed'
   | 'failed';
+
+function stablePlot(repoUrl: string, stage: PlaceStage, key: string, plots: CityPlot30[], fallback: number): CityPlot30 {
+  return plots[stableCityPlotIndex(repoUrl, stage, key, plots.length, fallback)] ?? plots[fallback % plots.length];
+}
+
+function languageColor(name: string): string {
+  const key = name.toLowerCase();
+  if (key.includes('python')) return '#FACC15';
+  if (key.includes('javascript')) return '#FB923C';
+  if (key === 'css' || key.includes('sass')) return '#F43F5E';
+  if (key === 'html') return '#FB923C';
+  if (key.includes('shell') || key.includes('bash')) return '#A855F7';
+  if (key.includes('typescript')) return '#3B82F6';
+  return '#35ACBE';
+}
+
+function difficultyPalette(difficulty: Task['difficulty'], level?: string): PlacePalette {
+  const levelColors: Record<string, string> = { Beginner: '#4ade80', Intermediate: '#FACC15', Advanced: '#FB923C', Expert: '#F43F5E' };
+  const accent = (level && levelColors[level]) || (difficulty === 'hard' ? '#F43F5E' : difficulty === 'medium' ? '#FACC15' : '#4ade80');
+  return { primary: accent, roof: accent, trim: '#F9FAFB', accent };
+}
 
 export interface CityPlot30 {
   id: string;
@@ -88,6 +113,8 @@ export type CityPlacePayload =
   | {
       kind: 'analysis-languages';
       analysis: RepoAnalysis;
+      languageName?: string;
+      languagePercent?: number;
     }
   | {
       kind: 'analysis-frameworks';
@@ -155,6 +182,8 @@ export interface CityPlace {
   status: PlaceStatus;
   linkedTaskId?: string;
   badgeText?: string;
+  footprintScale?: number;
+  heightScale?: number;
   payload: CityPlacePayload;
 }
 
@@ -210,12 +239,29 @@ export interface DistrictSpec {
   rotationY: number;
 }
 
+export const DISTRICT_BUILDING_TYPE: Record<PlaceStage, PlaceKind> = {
+  analysis: 'observatory',
+  tasks: 'house',
+  solutions: 'office',
+  tests: 'lab',
+  validation: 'inspection-hall',
+};
+
+export function districtBuildingType(stage: PlaceStage): PlaceKind {
+  return DISTRICT_BUILDING_TYPE[stage];
+}
+
+export function assignDistrictBuildings<T>(stage: PlaceStage, items: readonly T[]): Array<{ item: T; placeKind: PlaceKind }> {
+  const placeKind = districtBuildingType(stage);
+  return items.map((item) => ({ item, placeKind }));
+}
+
 export const DISTRICT_SPECS: DistrictSpec[] = [
   {
     stage: 'analysis',
     stageNumber: 1,
     label: '1. Analysis',
-    accent: '#35ACBE',
+    accent: STAGE_COLORS.analysis,
     center: [-10.0, -7.2],
     size: [8.4, 7.2],
     rotationY: 0,
@@ -224,7 +270,7 @@ export const DISTRICT_SPECS: DistrictSpec[] = [
     stage: 'tasks',
     stageNumber: 2,
     label: '2. Tasks',
-    accent: '#fbbf24',
+    accent: STAGE_COLORS.tasks,
     center: [0.0, -7.2],
     size: [8.4, 7.2],
     rotationY: 0,
@@ -233,7 +279,7 @@ export const DISTRICT_SPECS: DistrictSpec[] = [
     stage: 'solutions',
     stageNumber: 3,
     label: '3. Solutions',
-    accent: '#38bdf8',
+    accent: STAGE_COLORS.solutions,
     center: [10.0, -7.2],
     size: [8.4, 7.2],
     rotationY: 0,
@@ -242,7 +288,7 @@ export const DISTRICT_SPECS: DistrictSpec[] = [
     stage: 'tests',
     stageNumber: 4,
     label: '4. Tests',
-    accent: '#a855f7',
+    accent: STAGE_COLORS.tests,
     center: [-7.0, 6.8],
     size: [8.6, 7.2],
     rotationY: Math.PI,
@@ -251,7 +297,7 @@ export const DISTRICT_SPECS: DistrictSpec[] = [
     stage: 'validation',
     stageNumber: 5,
     label: '5. Validation',
-    accent: '#4ade80',
+    accent: STAGE_COLORS.validation,
     center: [7.0, 6.8],
     size: [8.6, 7.2],
     rotationY: Math.PI,
@@ -419,17 +465,10 @@ const VIBRANT_PALETTES: PlacePalette[] = [
   { primary: '#ccfbf1', roof: '#0d9488', trim: '#7DE2DF', accent: '#fbbf24' },
 ];
 
-const STAGE_PLACE_POOLS: Record<PlaceStage, PlaceKind[]> = {
-  analysis: ['observatory', 'library', 'harbour', 'park', 'lighthouse', 'monument'],
-  tasks: ['house', 'market', 'garden', 'park', 'library', 'museum'],
-  solutions: ['office', 'workshop', 'tower', 'observatory', 'library', 'office'],
-  tests: ['lab', 'school', 'observatory', 'lighthouse', 'lab', 'school'],
-  validation: ['stadium', 'monument', 'park', 'museum', 'lighthouse', 'garden'],
-};
-
 function pickPlaceKind(stage: PlaceStage, preferred: PlaceKind[], seed: number): PlaceKind {
-  const pool = preferred.length > 0 ? preferred : STAGE_PLACE_POOLS[stage];
-  return pool[seed % pool.length];
+  void preferred;
+  void seed;
+  return districtBuildingType(stage);
 }
 
 function getDistrictPlotsForRepo(stage: PlaceStage, seed: number): CityPlot30[] {
@@ -460,7 +499,7 @@ function findStageStatus(run: PipelineRunStatus, index: number, aliases: string[
  * - Never invents fake buildings; unbuilt/failed downstream generations appear as "not-constructed" foundations.
  * - >6 items in a stage group inside the 6th place's inspector payload.
  */
-export function buildCityFromRun(run: PipelineRunStatus | null): BuiltCitySummary {
+export function buildCityFromRun(run: PipelineRunStatus | null, difficultyLevels: Record<string, { level: string }> = {}): BuiltCitySummary {
   const repoUrl = run?.repo_url ?? '';
   const repoName = repoUrl ? extractRepoName(repoUrl) : 'CodeLenz';
   const seed = hashString(repoUrl || 'codelenz-default');
@@ -511,21 +550,26 @@ export function buildCityFromRun(run: PipelineRunStatus | null): BuiltCitySummar
   const analysis = run.analysis;
   if (analysis) {
     let idx = 0;
-    if (analysis.languages.length > 0) {
-      const s = hashString(`${repoUrl}:s1:languages`);
+    const topLanguages = [...analysis.languages].sort((a, b) => b.percent - a.percent).slice(0, 2);
+    topLanguages.forEach((language) => {
+      const s = hashString(`${repoUrl}:s1:language:${language.name}`);
+      const plotIndex = idx++;
+      const color = languageColor(language.name);
       places.push({
-        id: 's1-languages',
+        id: `s1-language-${language.name.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`,
         stage: 'analysis',
         stageNumber: 1,
-        title: `${terrain.dominantLanguage} Observatory`,
-        subtitle: `${analysis.languages.length} language(s) detected`,
+        title: `${language.name} Observatory`,
+        subtitle: `${language.percent.toFixed(1)}% of detected code`,
         placeKind: pickPlaceKind('analysis', ['observatory', 'library', 'museum'], s),
-        palette: VIBRANT_PALETTES[s % VIBRANT_PALETTES.length],
-        plot: analysisPlots[idx++],
-        status: 'built',
-        payload: { kind: 'analysis-languages', analysis },
+        palette: { primary: color, roof: color, trim: '#F9FAFB', accent: color },
+        plot: stablePlot(repoUrl, 'analysis', `language:${language.name}`, analysisPlots, plotIndex),
+        status: s1State.status === 'running' ? 'constructing' : 'built',
+        footprintScale: 0.65 + (language.percent / 100) * 0.9,
+        heightScale: 0.45 + (language.percent / 100) * 1.8,
+        payload: { kind: 'analysis-languages', analysis, languageName: language.name, languagePercent: language.percent },
       });
-    }
+    });
     if (analysis.frameworks.length > 0) {
       const s = hashString(`${repoUrl}:s1:frameworks`);
       places.push({
@@ -536,8 +580,8 @@ export function buildCityFromRun(run: PipelineRunStatus | null): BuiltCitySummar
         subtitle: analysis.frameworks.slice(0, 2).join(', '),
         placeKind: pickPlaceKind('analysis', ['market', 'museum', 'stadium'], s),
         palette: VIBRANT_PALETTES[s % VIBRANT_PALETTES.length],
-        plot: analysisPlots[idx++],
-        status: 'built',
+        plot: stablePlot(repoUrl, 'analysis', 'frameworks', analysisPlots, idx++),
+        status: s1State.status === 'running' ? 'constructing' : 'built',
         payload: { kind: 'analysis-frameworks', analysis },
       });
     }
@@ -551,8 +595,8 @@ export function buildCityFromRun(run: PipelineRunStatus | null): BuiltCitySummar
         subtitle: `${analysis.dependencies.length} package(s)`,
         placeKind: pickPlaceKind('analysis', ['harbour', 'market'], s),
         palette: VIBRANT_PALETTES[s % VIBRANT_PALETTES.length],
-        plot: analysisPlots[idx++],
-        status: 'built',
+        plot: stablePlot(repoUrl, 'analysis', 'dependencies', analysisPlots, idx++),
+        status: s1State.status === 'running' ? 'constructing' : 'built',
         payload: { kind: 'analysis-dependencies', analysis },
       });
     }
@@ -566,8 +610,8 @@ export function buildCityFromRun(run: PipelineRunStatus | null): BuiltCitySummar
         subtitle: `${analysis.stats?.folders ?? analysis.folder_tree?.length ?? 0} folders mapped`,
         placeKind: pickPlaceKind('analysis', ['park', 'garden'], s),
         palette: VIBRANT_PALETTES[s % VIBRANT_PALETTES.length],
-        plot: analysisPlots[idx++],
-        status: 'built',
+        plot: stablePlot(repoUrl, 'analysis', 'structure', analysisPlots, idx++),
+        status: s1State.status === 'running' ? 'constructing' : 'built',
         payload: {
           kind: 'analysis-structure',
           analysis,
@@ -585,29 +629,14 @@ export function buildCityFromRun(run: PipelineRunStatus | null): BuiltCitySummar
         subtitle: `${analysis.quality_checks?.filter((q) => q.status === 'pass').length ?? 0} checks passing`,
         placeKind: pickPlaceKind('analysis', ['lighthouse', 'observatory'], s),
         palette: VIBRANT_PALETTES[s % VIBRANT_PALETTES.length],
-        plot: analysisPlots[idx++],
-        status: 'built',
+        plot: stablePlot(repoUrl, 'analysis', 'quality', analysisPlots, idx++),
+        status: s1State.status === 'running' ? 'constructing' : 'built',
         payload: {
           kind: 'analysis-quality',
           analysis,
           checks: analysis.quality_checks ?? [],
           stats: analysis.stats,
         },
-      });
-    }
-    if (analysis.purpose_summary.trim()) {
-      const s = hashString(`${repoUrl}:s1:purpose`);
-      places.push({
-        id: 's1-purpose',
-        stage: 'analysis',
-        stageNumber: 1,
-        title: 'Project Charter Monument',
-        subtitle: repoName,
-        placeKind: pickPlaceKind('analysis', ['monument', 'museum'], s),
-        palette: VIBRANT_PALETTES[s % VIBRANT_PALETTES.length],
-        plot: analysisPlots[idx++],
-        status: 'built',
-        payload: { kind: 'analysis-purpose', analysis },
       });
     }
   } else if (s1State.status === 'failed' || run.status === 'failed') {
@@ -643,7 +672,7 @@ export function buildCityFromRun(run: PipelineRunStatus | null): BuiltCitySummar
       stage: 'tasks',
       stageNumber: 2,
       title: extras.length > 0 ? `${task.title} (+${extras.length})` : task.title,
-      subtitle: `${task.difficulty} · ${task.language}`,
+      subtitle: `${difficultyLevels[task.id]?.level ?? task.difficulty} · ${task.language}`,
       placeKind: pickPlaceKind(
         'tasks',
         task.difficulty === 'easy'
@@ -653,9 +682,9 @@ export function buildCityFromRun(run: PipelineRunStatus | null): BuiltCitySummar
           : ['museum', 'library', 'house'],
         s
       ),
-      palette: VIBRANT_PALETTES[s % VIBRANT_PALETTES.length],
-      plot: taskPlots[i],
-      status: 'built',
+      palette: difficultyPalette(task.difficulty, difficultyLevels[task.id]?.level),
+      plot: stablePlot(repoUrl, 'tasks', task.id || task.title, taskPlots, i),
+      status: s2State.status === 'running' ? 'constructing' : 'built',
       linkedTaskId: task.id,
       payload: { kind: 'task', task, extraTasks: extras },
     });
@@ -703,9 +732,9 @@ export function buildCityFromRun(run: PipelineRunStatus | null): BuiltCitySummar
             : `${linked?.title ?? sol.task_id} Studio`,
         subtitle: `${sol.files.length} file(s) · ${sol.language}`,
         placeKind: pickPlaceKind('solutions', ['office', 'workshop', 'tower'], s),
-        palette: VIBRANT_PALETTES[s % VIBRANT_PALETTES.length],
-        plot: solPlots[i],
-        status: 'built',
+        palette: { primary: '#F9FAFB', roof: difficultyPalette(linked?.difficulty ?? 'medium', difficultyLevels[linked?.id ?? '']?.level).accent, trim: '#F9FAFB', accent: difficultyPalette(linked?.difficulty ?? 'medium', difficultyLevels[linked?.id ?? '']?.level).accent },
+        plot: stablePlot(repoUrl, 'solutions', sol.task_id || `slot-${i}`, solPlots, i),
+        status: s3State.status === 'running' ? 'constructing' : 'built',
         linkedTaskId: sol.task_id,
         payload: { kind: 'solution', solution: sol, task: linked, extraSolutions: extras },
       });
@@ -758,8 +787,8 @@ export function buildCityFromRun(run: PipelineRunStatus | null): BuiltCitySummar
         subtitle: `${testSuite.framework} · ${testSuite.files.length} suite(s)`,
         placeKind: pickPlaceKind('tests', ['lab', 'school', 'observatory'], s),
         palette: VIBRANT_PALETTES[s % VIBRANT_PALETTES.length],
-        plot: testPlots[i],
-        status: 'built',
+        plot: stablePlot(repoUrl, 'tests', testSuite.task_id || `slot-${i}`, testPlots, i),
+        status: s4State.status === 'running' ? 'constructing' : 'built',
         linkedTaskId: testSuite.task_id,
         payload: { kind: 'test', testSuite, task: linked, extraTestSuites: extras },
       });
@@ -814,8 +843,8 @@ export function buildCityFromRun(run: PipelineRunStatus | null): BuiltCitySummar
           ? pickPlaceKind('validation', ['stadium', 'monument', 'lighthouse', 'museum'], s)
           : pickPlaceKind('validation', ['workshop', 'lighthouse', 'tower'], s),
         palette: VIBRANT_PALETTES[s % VIBRANT_PALETTES.length],
-        plot: valPlots[i],
-        status: result.passed ? 'passed' : 'failed',
+      plot: stablePlot(repoUrl, 'validation', result.task_id || `slot-${i}`, valPlots, i),
+        status: s5State.status === 'running' ? 'constructing' : result.passed ? 'passed' : 'failed',
         linkedTaskId: result.task_id,
         badgeText: `${result.tests_passed}/${result.tests_total}`,
         payload: { kind: 'validation', result, task: linked, extraResults: extras },

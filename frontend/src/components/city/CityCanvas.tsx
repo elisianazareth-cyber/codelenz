@@ -23,7 +23,7 @@ export interface CityCanvasHandle {
 }
 
 export interface CitySelection {
-  kind: 'place' | 'report';
+  kind: 'place' | 'report' | 'analysis';
   placeId?: string;
 }
 
@@ -286,6 +286,7 @@ export const CityCanvas = React.forwardRef<CityCanvasHandle, CityCanvasProps>(
                   [spec.center[0] + 12, 13, spec.center[1] + 13],
                   [spec.center[0], 0.5, spec.center[1]]
                 );
+                if (stage === 'analysis') onSelect({ kind: 'analysis' });
               }
             }}
           />

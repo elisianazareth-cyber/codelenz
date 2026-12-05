@@ -27,6 +27,8 @@ import { StageCard } from '../components/StageCard';
 import { StatusBadge } from '../components/StatusBadge';
 import { GRAPH_PALETTE, SegmentedBar } from '../components/BarCharts';
 import { CityView } from '../components/city/CityView';
+import { calculateTaskDifficulty } from '../api/insights';
+import type { DifficultyResult } from '../types/insights';
 import { isWebGLSupported } from '../components/city/CityCanvas';
 import {
   CATEGORY_TIERS,
@@ -43,6 +45,7 @@ interface PipelinePageProps {
   hydratedRunId?: string | null;
   onNavigate: (page: PageId) => void;
   onOpenWorld?: () => void;
+  onViewInWorld?: (repoUrl: string) => void;
 }
 
 type DockMode = 'languages' | 'frameworks' | 'dependencies';
@@ -191,6 +194,7 @@ export const PipelinePage: React.FC<PipelinePageProps> = ({
   hydratedRunId = null,
   onNavigate,
   onOpenWorld,
+  onViewInWorld,
 }) => {
   const [viewMode, setViewMode] = useState<'city' | 'simple'>(() =>
     isWebGLSupported() ? 'city' : 'simple'
@@ -212,6 +216,21 @@ export const PipelinePage: React.FC<PipelinePageProps> = ({
   const [hoveredName, setHoveredName] = useState<string | null>(null);
   const [pinnedLang, setPinnedLang] = useState<string | null>(null);
   const [barsMounted, setBarsMounted] = useState(false);
+  const [difficultyLevels, setDifficultyLevels] = useState<Record<string, DifficultyResult>>({});
+
+  useEffect(() => {
+    if (!run?.repo_url || !run.tasks.length) { setDifficultyLevels({}); return; }
+    let cancelled = false;
+    try {
+      const parsed = new URL(run.repo_url);
+      const [owner, repoName] = parsed.pathname.split('/').filter(Boolean);
+      if (!owner || !repoName) return;
+      void calculateTaskDifficulty(owner, repoName.replace(/\.git$/, ''), run.tasks.map((task) => ({ task_id: task.id, title: task.title, problem_statement: task.problem_statement, requirements: task.requirements, acceptance_criteria: task.acceptance_criteria })))
+        .then((result) => { if (!cancelled && result.data?.tasks) setDifficultyLevels(result.data.tasks); })
+        .catch(() => { /* Existing difficulty colors remain the fallback when source analysis is unavailable. */ });
+    } catch { /* Unsupported repository URL; retain existing colors. */ }
+    return () => { cancelled = true; };
+  }, [run?.run_id, run?.repo_url, run?.tasks.length]);
 
   useEffect(() => {
     setBarsMounted(false);
@@ -307,9 +326,11 @@ export const PipelinePage: React.FC<PipelinePageProps> = ({
     return (
       <CityView
         run={run}
+        difficultyLevels={difficultyLevels}
         hydratedRunId={hydratedRunId}
         onNavigate={onNavigate}
         onOpenWorld={onOpenWorld}
+        onViewInWorld={onViewInWorld}
         onSwitchToSimpleView={(reason) => {
           if (reason) setWebglFallbackNotice(reason);
           setViewMode('simple');

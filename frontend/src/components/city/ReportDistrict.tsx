@@ -4,6 +4,7 @@ import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import type { Report } from '../../types/api';
 import { ISLAND_CENTERS } from './cityLayout';
+import { chartColor } from '../../utils/chartPalette';
 
 export type QualityLevel = 'high' | 'low';
 
@@ -130,6 +131,8 @@ export const ReportDistrict: React.FC<ReportDistrictProps> = ({
 
   const relHeight = Math.max(0.25, (report.reliability_score / 100) * 2.2);
   const divHeight = Math.max(0.25, (report.diversity_score / 100) * 2.2);
+  const relColor = chartColor(report.reliability_score / 100);
+  const divColor = chartColor(report.diversity_score / 100);
 
   const eastX = ISLAND_CENTERS.report.center[0];
   const westX = ISLAND_CENTERS.park.center[0];
@@ -254,11 +257,7 @@ export const ReportDistrict: React.FC<ReportDistrictProps> = ({
             </mesh>
             <mesh position={[0, 0.16 + relHeight / 2, 0]}>
               <boxGeometry args={[0.52, relHeight, 0.52]} />
-              <meshStandardMaterial
-                color={report.reliability_score >= 70 ? '#4ade80' : '#fbbf24'}
-                emissive={report.reliability_score >= 70 ? '#4ade80' : '#fbbf24'}
-                emissiveIntensity={0.3}
-              />
+              <meshStandardMaterial color={relColor} emissive={relColor} emissiveIntensity={0.3}/>
             </mesh>
           </group>
 
@@ -269,11 +268,7 @@ export const ReportDistrict: React.FC<ReportDistrictProps> = ({
             </mesh>
             <mesh position={[0, 0.16 + divHeight / 2, 0]}>
               <boxGeometry args={[0.52, divHeight, 0.52]} />
-              <meshStandardMaterial
-                color="#7DE2DF"
-                emissive="#35ACBE"
-                emissiveIntensity={0.35}
-              />
+              <meshStandardMaterial color={divColor} emissive={divColor} emissiveIntensity={0.35}/>
             </mesh>
           </group>
 

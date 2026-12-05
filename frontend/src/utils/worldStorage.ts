@@ -16,39 +16,82 @@ export interface SavedCityRecord {
   foundedAt: string;
   updatedAt: string;
   slotIndex: number;
+  address: WorldAddress;
   run: PipelineRunStatus;
 }
 
 export interface WorldStoreState {
   cities: SavedCityRecord[];
-  countryName?: string;
-  stateNames: Record<string, string>;
+  names: Record<string, string>;
 }
 
-export interface WorldStateGroup {
-  id: string;
+export interface WorldAddress {
+  continent: number;
+  country: number;
+  state: number;
+  city: number;
+  place: number;
+}
+
+export type WorldLevel = 'continent' | 'country' | 'state' | 'city' | 'place';
+
+export interface WorldRegion {
+  key: string;
+  level: WorldLevel;
+  index: number;
   name: string;
-  defaultName: string;
-  dominantLanguage: string;
-  cities: SavedCityRecord[];
-  isComplete: boolean; // 50 cities = 1 state
-  gridX: number;
-  gridZ: number;
+  places: SavedCityRecord[];
+  address: WorldAddress;
+  childCount: number;
+  capacity: number;
+  isComplete: boolean;
 }
 
 export interface WorldCountry {
-  id: string;
   name: string;
-  defaultName: string;
-  states: WorldStateGroup[];
-  isComplete: boolean; // 50 states = 1 country
-  totalCities: number;
+  places: SavedCityRecord[];
+  continents: WorldRegion[];
+  counts: WorldCounts;
 }
 
-const LEGACY_WORLD_PREFIX = 'codelenz_user_world_v1_';
-const WORLD_PREFIX = 'codelenz_user_world_v2_';
-export const CITIES_PER_STATE = 50;
+export interface WorldCounts {
+  places: number;
+  cities: number;
+  states: number;
+  countries: number;
+  continents: number;
+}
+
+const LEGACY_WORLD_PREFIXES = ['codelenz_user_world_v1_', 'codelenz_user_world_v2_'];
+const WORLD_PREFIX = 'codelenz_user_world_v3_';
+export const CONTINENTS_PER_WORLD = 10;
+export const COUNTRIES_PER_CONTINENT = 50;
 export const STATES_PER_COUNTRY = 50;
+export const CITIES_PER_STATE = 30;
+export const PLACES_PER_CITY = 10;
+export const COUNTRIES_PER_WORLD = CONTINENTS_PER_WORLD * COUNTRIES_PER_CONTINENT;
+export const STATES_PER_CONTINENT = COUNTRIES_PER_CONTINENT * STATES_PER_COUNTRY;
+export const CITIES_PER_COUNTRY = STATES_PER_COUNTRY * CITIES_PER_STATE;
+export const PLACES_PER_STATE = CITIES_PER_STATE * PLACES_PER_CITY;
+export const PLACES_PER_COUNTRY = STATES_PER_COUNTRY * PLACES_PER_STATE;
+export const PLACES_PER_CONTINENT = COUNTRIES_PER_CONTINENT * PLACES_PER_COUNTRY;
+export const PLACES_PER_WORLD = CONTINENTS_PER_WORLD * PLACES_PER_CONTINENT;
+
+export function addressForPlace(placeNumber: number): WorldAddress {
+  const n = Math.max(0, Math.floor(placeNumber));
+  return {
+    continent: Math.floor(n / PLACES_PER_CONTINENT) % CONTINENTS_PER_WORLD,
+    country: Math.floor(n / PLACES_PER_COUNTRY) % COUNTRIES_PER_CONTINENT,
+    state: Math.floor(n / PLACES_PER_STATE) % STATES_PER_COUNTRY,
+    city: Math.floor(n / PLACES_PER_CITY) % CITIES_PER_STATE,
+    place: n % PLACES_PER_CITY,
+  };
+}
+
+export function hasBuiltRepositoryData(record: SavedCityRecord): boolean {
+  const run = record.run;
+  return Boolean(run.analysis || run.tasks.length || run.solutions.length || run.test_suites.length || run.validation_results.length);
+}
 
 export function extractRepoDisplayName(repoUrl: string): string {
   try {
@@ -132,6 +175,7 @@ function toRecordFromRun(
     foundedAt: existing?.foundedAt || nowIso,
     updatedAt: nowIso,
     slotIndex: existing?.slotIndex ?? slotIndex,
+    address: existing?.address ?? addressForPlace(existing?.slotIndex ?? slotIndex),
     run,
   };
 }
@@ -151,6 +195,7 @@ function deduplicateCities(rawCities: SavedCityRecord[]): SavedCityRecord[] {
       repoKey: key,
       repoName: extractRepoDisplayName(item.repoUrl),
       dominantLanguage: getDominantLanguage(item.run),
+      address: item.address ?? addressForPlace(item.slotIndex ?? orderedKeys.length),
       placeCount: item.placeCount || placeCount,
       progressPct: Math.round(((item.placeCount || placeCount) / 30) * 100),
       reliabilityScore: normalizeScoreValue(item.run.report?.reliability_score ?? item.reliabilityScore),
@@ -170,37 +215,34 @@ function deduplicateCities(rawCities: SavedCityRecord[]): SavedCityRecord[] {
       byRepo.set(key, {
         ...(useNew ? normalized : existing),
         slotIndex: existing.slotIndex,
+        address: existing.address ?? addressForPlace(existing.slotIndex),
         foundedAt: existing.foundedAt,
       });
     }
   }
 
-  return orderedKeys.map((k, idx) => ({
-    ...byRepo.get(k)!,
-    slotIndex: idx,
-  }));
+  return orderedKeys.map((k) => byRepo.get(k)!).sort((a, b) => a.slotIndex - b.slotIndex);
 }
 
 function migrateLegacyWorlds(ownerKey: string): WorldStoreState {
   const collectedCities: SavedCityRecord[] = [];
-  let recoveredCountryName: string | undefined;
-  let recoveredStateNames: Record<string, string> = {};
+  const recoveredNames: Record<string, string> = {};
 
   if (typeof window === 'undefined') {
-    return { cities: [], stateNames: {} };
+    return { cities: [], names: {} };
   }
 
   try {
     // 1. Read canonical v2 store if present
     const v2Raw = window.localStorage.getItem(ownerKey);
     if (v2Raw) {
-      const parsed = JSON.parse(v2Raw) as Partial<WorldStoreState>;
+      const parsed = JSON.parse(v2Raw) as Partial<WorldStoreState> & { countryName?: string; stateNames?: Record<string, string> };
       if (Array.isArray(parsed.cities)) collectedCities.push(...parsed.cities);
-      if (typeof parsed.countryName === 'string' && parsed.countryName.trim()) {
-        recoveredCountryName = parsed.countryName;
-      }
-      if (parsed.stateNames && typeof parsed.stateNames === 'object') {
-        recoveredStateNames = { ...recoveredStateNames, ...parsed.stateNames };
+      if (parsed.names && typeof parsed.names === 'object') Object.assign(recoveredNames, parsed.names);
+      if (parsed.countryName?.trim()) recoveredNames['country:0:0:0:0'] = parsed.countryName;
+      for (const [stateId, name] of Object.entries(parsed.stateNames ?? {})) {
+        const match = /state-(\d+)/.exec(stateId);
+        if (match && name) recoveredNames[`state:0:0:${Number(match[1]) - 1}:0`] = name;
       }
     }
 
@@ -209,19 +251,19 @@ function migrateLegacyWorlds(ownerKey: string): WorldStoreState {
     for (let i = 0; i < window.localStorage.length; i += 1) {
       const k = window.localStorage.key(i);
       if (!k || k === ownerKey) continue;
-      if (k.startsWith(LEGACY_WORLD_PREFIX)) {
+      if (LEGACY_WORLD_PREFIXES.some((prefix) => k.startsWith(prefix))) {
         const legacyRaw = window.localStorage.getItem(k);
         if (legacyRaw) {
           try {
-            const parsed = JSON.parse(legacyRaw) as Partial<WorldStoreState>;
+            const parsed = JSON.parse(legacyRaw) as Partial<WorldStoreState> & { countryName?: string; stateNames?: Record<string, string> };
             if (Array.isArray(parsed.cities)) {
               collectedCities.push(...parsed.cities);
             }
-            if (!recoveredCountryName && typeof parsed.countryName === 'string') {
-              recoveredCountryName = parsed.countryName;
-            }
-            if (parsed.stateNames && typeof parsed.stateNames === 'object') {
-              recoveredStateNames = { ...parsed.stateNames, ...recoveredStateNames };
+            if (parsed.names && typeof parsed.names === 'object') Object.assign(recoveredNames, parsed.names);
+            if (parsed.countryName?.trim() && !recoveredNames['country:0:0:0:0']) recoveredNames['country:0:0:0:0'] = parsed.countryName;
+            for (const [stateId, name] of Object.entries(parsed.stateNames ?? {})) {
+              const match = /state-(\d+)/.exec(stateId);
+              if (match && name) recoveredNames[`state:0:0:${Number(match[1]) - 1}:0`] = recoveredNames[`state:0:0:${Number(match[1]) - 1}:0`] || name;
             }
           } catch {
             // Ignore corrupt legacy entry
@@ -237,16 +279,15 @@ function migrateLegacyWorlds(ownerKey: string): WorldStoreState {
       const histRun = historyRuns[i];
       if (!histRun.repo_url) continue;
       const built = countRealBuiltPlacesFromRun(histRun);
-      if (built > 0 || histRun.status === 'done' || histRun.status === 'failed') {
-        collectedCities.push(toRecordFromRun(histRun, built));
-      }
+      const repoAlreadyCollected = collectedCities.some((record) => record.repoKey === normalizeRepoKey(histRun.repo_url));
+      const nextSlot = repoAlreadyCollected ? undefined : collectedCities.length;
+      collectedCities.push(toRecordFromRun(histRun, built, undefined, nextSlot));
     }
 
     const deduped = deduplicateCities(collectedCities);
     const merged: WorldStoreState = {
       cities: deduped,
-      countryName: recoveredCountryName,
-      stateNames: recoveredStateNames,
+      names: recoveredNames,
     };
 
     if (keysToRemove.length > 0 || (!v2Raw && deduped.length > 0)) {
@@ -256,7 +297,7 @@ function migrateLegacyWorlds(ownerKey: string): WorldStoreState {
 
     return merged;
   } catch {
-    return { cities: [], stateNames: {} };
+    return { cities: [], names: {} };
   }
 }
 
@@ -290,6 +331,10 @@ export function saveCompletedCityToWorld(
     (c) => (c.repoKey || normalizeRepoKey(c.repoUrl)) === repoKey || c.runId === run.run_id
   );
 
+  // A repository claims one of the world's fixed place slots on its first run.
+  // Re-analysis updates that slot; it never allocates another one.
+  if (!existing && current.cities.length >= PLACES_PER_WORLD) return current;
+
   const nextRecord = toRecordFromRun(run, placeCount, existing, current.cities.length);
 
   const updatedCities = existing
@@ -310,14 +355,7 @@ export function saveCompletedCityToWorld(
 }
 
 export function renameWorldCountry(ownerKey: string, newName: string): WorldStoreState {
-  const current = loadWorldState(ownerKey);
-  const trimmed = newName.trim();
-  const next: WorldStoreState = {
-    ...current,
-    countryName: trimmed || undefined,
-  };
-  saveWorldState(ownerKey, next);
-  return next;
+  return renameWorldRegion(ownerKey, 'country:0:0:0:0', newName);
 }
 
 export function renameWorldState(
@@ -325,82 +363,86 @@ export function renameWorldState(
   stateId: string,
   newName: string
 ): WorldStoreState {
+  const index = Number(/state-(\d+)/.exec(stateId)?.[1] ?? 1) - 1;
+  return renameWorldRegion(ownerKey, `state:0:0:${index}:0`, newName);
+}
+
+const NAME_FIRST = ['Aster', 'Cinder', 'Dawn', 'Elder', 'Frost', 'Glimmer', 'Hollow', 'Ivory', 'Juniper', 'Kestrel', 'Lunar', 'Morrow', 'North', 'Opal', 'Pine', 'Quiet'];
+const NAME_LAST = ['Reach', 'Vale', 'March', 'Cove', 'Haven', 'Grove', 'Ridge', 'Coast', 'Meadow', 'Basin', 'Crest', 'Harbor', 'Delta', 'Forest', 'Isle', 'Plain'];
+
+function stableHash(value: string): number {
+  let hash = 2166136261;
+  for (let index = 0; index < value.length; index += 1) hash = Math.imul(hash ^ value.charCodeAt(index), 16777619);
+  return hash >>> 0;
+}
+
+export function regionNameKey(level: WorldLevel, address: WorldAddress): string {
+  const levels: WorldLevel[] = ['continent', 'country', 'state', 'city', 'place'];
+  const depth = levels.indexOf(level) + 1;
+  return `${level}:${levels.slice(0, depth).map((part) => address[part]).join(':')}`;
+}
+
+export function defaultRegionName(level: WorldLevel, address: WorldAddress): string {
+  const levels: WorldLevel[] = ['continent', 'country', 'state', 'city', 'place'];
+  const depth = levels.indexOf(level) + 1;
+  const seed = stableHash(`${level}:${levels.slice(0, depth).map((part) => address[part]).join(':')}`);
+  const labels: Record<WorldLevel, string> = { continent: 'Continent', country: 'Country', state: 'State', city: 'City', place: 'Place' };
+  return `${labels[level]} ${address[level] + 1} - ${NAME_FIRST[seed % NAME_FIRST.length]} ${NAME_LAST[(seed >>> 8) % NAME_LAST.length]}`;
+}
+
+export function renameWorldRegion(ownerKey: string, key: string, newName: string): WorldStoreState {
   const current = loadWorldState(ownerKey);
-  const trimmed = newName.trim();
-  const nextNames = { ...current.stateNames };
-  if (trimmed) {
-    nextNames[stateId] = trimmed;
-  } else {
-    delete nextNames[stateId];
-  }
-  const next: WorldStoreState = {
-    ...current,
-    stateNames: nextNames,
-  };
+  const names = { ...current.names };
+  if (newName.trim()) names[key] = newName.trim();
+  else delete names[key];
+  const next = { ...current, names };
   saveWorldState(ownerKey, next);
   return next;
 }
 
-const DETERMINISTIC_STATE_SUFFIXES = [
-  'Harborland',
-  'Archipelago',
-  'Bayview',
-  'Crest',
-  'Coast',
-  'Horizon',
-];
+const CHILD_LIMIT: Record<WorldLevel, number> = { continent: COUNTRIES_PER_CONTINENT, country: STATES_PER_COUNTRY, state: CITIES_PER_STATE, city: PLACES_PER_CITY, place: 30 };
+const LEVELS: WorldLevel[] = ['continent', 'country', 'state', 'city', 'place'];
 
-/**
- * Deterministically build the user's SINGLE Country -> States -> Cities hierarchy
- * strictly from stored real cities (empty slots remain ocean).
- * 30 places = 1 city; 50 cities = 1 state; 50 states = 1 country.
- * Every analyzed repository stays together inside the same State up to 50 cities.
- */
-export function buildUserWorld(
-  store: WorldStoreState,
-  ownerDisplayName: string
-): WorldCountry {
-  const states: WorldStateGroup[] = [];
-  const total = store.cities.length;
-  const stateCount = total === 0 ? 0 : Math.min(STATES_PER_COUNTRY, Math.ceil(total / CITIES_PER_STATE));
-
-  for (let sIdx = 0; sIdx < stateCount; sIdx += 1) {
-    const chunk = store.cities.slice(sIdx * CITIES_PER_STATE, (sIdx + 1) * CITIES_PER_STATE);
-    const langFreq = new Map<string, number>();
-    chunk.forEach((c) => {
-      const l = c.dominantLanguage || 'General';
-      langFreq.set(l, (langFreq.get(l) ?? 0) + 1);
-    });
-    const dominantLanguage =
-      [...langFreq.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] ?? 'General';
-
-    const stateId = `state-${sIdx + 1}`;
-    const suffix = DETERMINISTIC_STATE_SUFFIXES[sIdx % DETERMINISTIC_STATE_SUFFIXES.length];
-    const defaultName = `State ${sIdx + 1} · ${suffix}`;
-    const col = sIdx % 8;
-    const row = Math.floor(sIdx / 8);
-
-    states.push({
-      id: stateId,
-      defaultName,
-      name: store.stateNames[stateId] || defaultName,
-      dominantLanguage,
-      cities: chunk,
-      isComplete: chunk.length >= CITIES_PER_STATE,
-      gridX: (col - 3.5) * 18,
-      gridZ: (row - 1.5) * 18,
-    });
+export function getWorldRegions(records: SavedCityRecord[], level: WorldLevel, parentAddress: Partial<WorldAddress>, names: Record<string, string>): WorldRegion[] {
+  const parentDepth = LEVELS.indexOf(level);
+  const matching = records.filter((record) => {
+    if (!hasBuiltRepositoryData(record)) return false;
+    const address = record.address ?? addressForPlace(record.slotIndex);
+    return LEVELS.slice(0, parentDepth).every((key) => address[key] === parentAddress[key]);
+  });
+  const groups = new Map<number, SavedCityRecord[]>();
+  for (const record of matching) {
+    const address = record.address ?? addressForPlace(record.slotIndex);
+    const index = address[level];
+    const group = groups.get(index) ?? [];
+    group.push(record);
+    groups.set(index, group);
   }
+  return [...groups.entries()].sort(([a], [b]) => a - b).map(([index, places]) => {
+    const address = places[0].address ?? addressForPlace(places[0].slotIndex);
+    const nextLevel = LEVELS[parentDepth + 1];
+    const childIndices = nextLevel ? new Set(places.map((place) => (place.address ?? addressForPlace(place.slotIndex))[nextLevel])) : new Set<number>();
+    const key = regionNameKey(level, address);
+    return {
+      key, level, index, name: names[key] || defaultRegionName(level, address), places, address,
+      childCount: nextLevel ? childIndices.size : places[0].placeCount,
+      capacity: CHILD_LIMIT[level],
+      isComplete: nextLevel ? childIndices.size >= CHILD_LIMIT[level] : places[0].progressPct >= 100,
+    };
+  });
+}
 
-  const cleanUser = ownerDisplayName.trim() || 'Explorer';
-  const defaultCountryName = `${cleanUser}'s Archipelago`;
+export function getWorldCounts(records: SavedCityRecord[]): WorldCounts {
+  const built = records.filter(hasBuiltRepositoryData);
+  const occupied = (level: WorldLevel) => new Set(built.map((record) => regionNameKey(level, record.address ?? addressForPlace(record.slotIndex)))).size;
+  return { places: built.length, cities: occupied('city'), states: occupied('state'), countries: occupied('country'), continents: occupied('continent') };
+}
 
+export function buildUserWorld(store: WorldStoreState, ownerDisplayName: string): WorldCountry {
   return {
-    id: 'world-main',
-    defaultName: defaultCountryName,
-    name: store.countryName || defaultCountryName,
-    states,
-    isComplete: states.length >= STATES_PER_COUNTRY,
-    totalCities: store.cities.length,
+    name: `${ownerDisplayName.trim() || 'Explorer'}'s World`,
+    places: store.cities,
+    continents: getWorldRegions(store.cities, 'continent', {}, store.names),
+    counts: getWorldCounts(store.cities),
   };
 }

@@ -1,0 +1,68 @@
+{
+  "latest": null,
+  "previous": null,
+  "task_difficulty": {
+    "status": "ok",
+    "data": {
+      "tasks": {
+        "task-001": {
+          "level": "Intermediate",
+          "score": 36,
+          "reasons": [
+            "5 related file(s), 156 source lines (+5).",
+            "3 requirement(s) (+9).",
+            "4 acceptance criterion/criteria (+12)."
+          ],
+          "related_files": [
+            ".github/pull_request_template.md",
+            ".github/ISSUE_TEMPLATE/feature-request.md",
+            "docs/patterns/deferredcallbacks.rst",
+            "docs/patterns/requestchecksum.rst",
+            "docs/patterns/subclassing.rst"
+          ],
+          "code_lines": 156,
+          "complex_functions": 0
+        },
+        "task-002": {
+          "level": "Intermediate",
+          "score": 35,
+          "reasons": [
+            "5 related file(s), 132 source lines (+4).",
+            "3 requirement(s) (+9).",
+            "4 acceptance criterion/criteria (+12)."
+          ],
+          "related_files": [
+            ".devcontainer/devcontainer.json",
+            ".github/pull_request_template.md",
+            ".github/ISSUE_TEMPLATE/feature-request.md",
+            "docs/patterns/requestchecksum.rst",
+            "examples/tutorial/flaskr/schema.sql"
+          ],
+          "code_lines": 132,
+          "complex_functions": 0
+        },
+        "task-003": {
+          "level": "Advanced",
+          "score": 53,
+          "reasons": [
+            "5 related file(s), 238 source lines (+7).",
+            "3 requirement(s) (+9).",
+            "4 acceptance criterion/criteria (+12).",
+            "Touches security-sensitive or concurrent concerns (+15)."
+          ],
+          "related_files": [
+            ".devcontainer/on-create-command.sh",
+            ".github/pull_request_template.md",
+            ".github/ISSUE_TEMPLATE/feature-request.md",
+            "docs/gevent.rst",
+            "docs/deploying/apache-httpd.rst"
+          ],
+          "code_lines": 238,
+          "complex_functions": 0
+        }
+      }
+    },
+    "error": null,
+    "generated_at": "2026-12-05T06:09:36.409365Z"
+  }
+}

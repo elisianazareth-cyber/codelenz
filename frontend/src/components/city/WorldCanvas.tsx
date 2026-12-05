@@ -1,467 +1,170 @@
-import React, { Component, useImperativeHandle, useMemo, useRef } from 'react';
-import { Canvas, useFrame } from '@react-three/fiber';
+import React, { Component, useEffect, useImperativeHandle, useMemo, useRef } from 'react';
+import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import { Html, OrbitControls } from '@react-three/drei';
 import * as THREE from 'three';
 import type { OrbitControls as OrbitControlsImpl } from 'three-stdlib';
-import type { SavedCityRecord, WorldCountry } from '../../utils/worldStorage';
+import type { WorldCountry, WorldRegion } from '../../utils/worldStorage';
+import { PLACES_PER_CONTINENT } from '../../utils/worldStorage';
 import type { QualityLevel } from './ReportDistrict';
 
-export interface WorldCanvasHandle {
-  resetCamera: () => void;
-  flyTo: (cameraPos: [number, number, number], target: [number, number, number]) => void;
-  focusCity: (repoKey: string) => void;
+export interface WorldCanvasHandle { resetCamera: () => void; flyTo: (cameraPos: [number, number, number], target: [number, number, number]) => void; focusCity: (repoKey: string) => void; focusContinent: (index: number) => void }
+interface WorldCanvasProps { country: WorldCountry; selectedCityRepoKey: string | null; quality: QualityLevel; reducedMotion: boolean; isTabVisible: boolean; onSelectCity: (region: WorldRegion) => void; onWebGLUnavailable: (reason: string) => void }
+interface FlyRequest { pos: THREE.Vector3; target: THREE.Vector3; active: boolean }
+const RADIUS = 22;
+const DEFAULT_CAMERA: [number, number, number] = [0, 11, 59];
+
+function normalFor(index: number): THREE.Vector3 {
+  const y = 1 - 2 * ((index + 0.5) / 10);
+  const radius = Math.sqrt(1 - y * y);
+  const angle = Math.PI * (1 + Math.sqrt(5)) * index;
+  return new THREE.Vector3(Math.cos(angle) * radius, y, Math.sin(angle) * radius).normalize();
 }
 
-interface WorldCanvasProps {
-  country: WorldCountry;
-  selectedCityRepoKey: string | null;
-  quality: QualityLevel;
-  reducedMotion: boolean;
-  isTabVisible: boolean;
-  onSelectCity: (city: SavedCityRecord) => void;
-  onWebGLUnavailable: (reason: string) => void;
+function seededRandom(seed: number) {
+  let value = seed >>> 0;
+  return () => { value = (Math.imul(value ^ (value >>> 16), 0x45d9f3b) + 0x27100001) >>> 0; return value / 0xffffffff; };
 }
 
-interface FlyRequest {
-  pos: THREE.Vector3;
-  target: THREE.Vector3;
-  active: boolean;
-}
-
-const LANGUAGE_ISLAND_COLORS: Record<string, { grass: string; rim: string; accent: string }> = {
-  Python: { grass: '#53b859', rim: '#3f9946', accent: '#35ACBE' },
-  TypeScript: { grass: '#55be73', rim: '#3ea15b', accent: '#38bdf8' },
-  JavaScript: { grass: '#72bf52', rim: '#589d3b', accent: '#fbbf24' },
-  Go: { grass: '#47b89c', rim: '#34987e', accent: '#7DE2DF' },
-  Rust: { grass: '#6bb05b', rim: '#528e45', accent: '#fb923c' },
-  Java: { grass: '#63b45b', rim: '#4b9244', accent: '#f43f5e' },
-};
-
-function getLanguageColors(language: string): { grass: string; rim: string; accent: string } {
-  return (
-    LANGUAGE_ISLAND_COLORS[language] ?? {
-      grass: '#59bb5d',
-      rim: '#449949',
-      accent: '#7DE2DF',
-    }
-  );
-}
-
-/**
- * Deterministic serpentine slot inside a state (10 columns x 5 rows = 50 slots)
- * plus state offset so multiple states never overlap and consecutive cities connect cleanly.
- */
-export function getWorldSlotCoord(stateIdx: number, slotInState: number): [number, number] {
-  const cols = 10;
-  const row = Math.floor(slotInState / cols);
-  const colInRow = slotInState % cols;
-  const col = row % 2 === 0 ? colInRow : cols - 1 - colInRow;
-  const spacing = 9.2;
-  const stateOffsetX = (stateIdx % 4) * (cols * spacing + 14);
-  const stateOffsetZ = Math.floor(stateIdx / 4) * (5 * spacing + 14);
-  return [stateOffsetX + col * spacing, stateOffsetZ + row * spacing];
-}
-
-class WorldCanvasErrorBoundary extends Component<
-  { onError: (msg: string) => void; children: React.ReactNode },
-  { hasError: boolean }
-> {
-  state = { hasError: false };
-
-  static getDerivedStateFromError() {
-    return { hasError: true };
-  }
-
-  componentDidCatch(error: Error) {
-    this.props.onError(error.message || 'WebGL world canvas failed');
-  }
-
-  render() {
-    if (this.state.hasError) return null;
-    return this.props.children;
-  }
-}
-
-function OceanPlane({
-  reducedMotion,
-  isTabVisible,
-  quality,
-}: {
-  reducedMotion: boolean;
-  isTabVisible: boolean;
-  quality: QualityLevel;
-}) {
-  const ringRef = useRef<THREE.Mesh>(null);
-  const pulseRef = useRef<THREE.Mesh>(null);
-
-  useFrame(({ clock }) => {
-    if (reducedMotion || !isTabVisible) return;
-    const t = clock.getElapsedTime();
-    if (ringRef.current) {
-      ringRef.current.position.y = -3.35 + Math.sin(t * 0.7) * 0.05;
-      ringRef.current.rotation.z = t * 0.015;
-    }
-    if (pulseRef.current) {
-      const s = 1 + Math.sin(t * 0.9) * 0.015;
-      pulseRef.current.scale.set(s, s, 1);
-    }
+function drawOrganicPatch(ctx: CanvasRenderingContext2D, x: number, y: number, rx: number, ry: number, seed: number) {
+  const random = seededRandom(seed + 193);
+  const points = Array.from({ length: 100 }, (_, index) => {
+    const angle = index / 100 * Math.PI * 2;
+    const waves = 1 + 0.18 * Math.sin(angle * 3 + seed) + 0.11 * Math.cos(angle * 5 + seed * 0.3) + 0.07 * Math.sin(angle * 8 + seed * 0.7) + (random() - 0.5) * 0.08;
+    return [x + Math.cos(angle) * rx * waves, y + Math.sin(angle) * ry * waves] as const;
   });
-
-  return (
-    <group>
-      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -3.55, 0]}>
-        <circleGeometry args={[320, quality === 'high' ? 64 : 32]} />
-        <meshStandardMaterial color="#35ACBE" roughness={0.55} metalness={0.08} />
-      </mesh>
-      <mesh ref={ringRef} rotation={[-Math.PI / 2, 0, 0]} position={[0, -3.35, 0]}>
-        <ringGeometry args={[28, 290, quality === 'high' ? 48 : 24]} />
-        <meshStandardMaterial color="#7DE2DF" transparent opacity={0.14} roughness={0.35} />
-      </mesh>
-      <mesh ref={pulseRef} rotation={[-Math.PI / 2, 0, 0]} position={[0, -3.3, 0]}>
-        <ringGeometry args={[10, 36, quality === 'high' ? 40 : 20]} />
-        <meshStandardMaterial color="#7DE2DF" transparent opacity={0.18} roughness={0.3} />
-      </mesh>
-    </group>
-  );
+  const trace = (scale: number) => {
+    ctx.beginPath();
+    const first = points[0];
+    ctx.moveTo((first[0] + points[points.length - 1][0]) / 2, (first[1] + points[points.length - 1][1]) / 2);
+    for (let index = 0; index < points.length; index += 1) {
+      const current = points[index];
+      const next = points[(index + 1) % points.length];
+      const midX = (current[0] + next[0]) / 2;
+      const midY = (current[1] + next[1]) / 2;
+      ctx.quadraticCurveTo(x + (current[0] - x) * scale, y + (current[1] - y) * scale, x + (midX - x) * scale, y + (midY - y) * scale);
+    }
+    ctx.closePath();
+  };
+  const coastGradient = ctx.createRadialGradient(x, y, 0, x, y, Math.max(rx, ry) * 1.25);
+  coastGradient.addColorStop(0, '#138d43'); coastGradient.addColorStop(0.76, '#11823f'); coastGradient.addColorStop(1, '#075e38');
+  trace(1.12); ctx.fillStyle = '#079bd0'; ctx.fill();
+  trace(1.04); ctx.fillStyle = '#e7ce92'; ctx.fill();
+  trace(1); ctx.fillStyle = coastGradient; ctx.fill();
+  ctx.save(); trace(1); ctx.clip();
+  const shade = ctx.createLinearGradient(x - rx, y - ry, x + rx, y + ry);
+  shade.addColorStop(0, 'rgba(125,226,223,0.22)'); shade.addColorStop(0.55, 'rgba(0,0,0,0)'); shade.addColorStop(1, 'rgba(0,0,0,0.13)');
+  ctx.fillStyle = shade; ctx.fillRect(x - rx * 1.2, y - ry * 1.2, rx * 2.4, ry * 2.4); ctx.restore();
 }
 
-function CityIslandIcon({
-  city,
-  position,
-  isSelected,
-  reducedMotion,
-  isTabVisible,
-  onSelect,
-}: {
-  city: SavedCityRecord;
-  position: [number, number, number];
-  isSelected: boolean;
-  reducedMotion: boolean;
-  isTabVisible: boolean;
-  onSelect: (city: SavedCityRecord, pos: [number, number, number]) => void;
-}) {
-  const groupRef = useRef<THREE.Group>(null);
-  const colors = getLanguageColors(city.dominantLanguage);
-  const buildingCount = Math.max(1, Math.min(9, Math.round((city.placeCount / 30) * 9)));
-  const hasFailures = city.failedTasks > 0;
-  const pct = city.progressPct ?? Math.round((city.placeCount / 30) * 100);
-
-  useFrame(({ clock }) => {
-    if (!groupRef.current || reducedMotion || !isTabVisible) return;
-    const t = clock.getElapsedTime();
-    groupRef.current.position.y =
-      position[1] + Math.sin(t * 0.75 + position[0] * 0.25 + position[2] * 0.2) * 0.1;
-  });
-
-  return (
-    <group
-      ref={groupRef}
-      position={position}
-      onClick={(e) => {
-        e.stopPropagation();
-        onSelect(city, position);
-      }}
-      onPointerOver={() => {
-        document.body.style.cursor = 'pointer';
-      }}
-      onPointerOut={() => {
-        document.body.style.cursor = 'auto';
-      }}
-    >
-      {/* Rocky underside */}
-      <mesh position={[0, -1.15, 0]}>
-        <cylinderGeometry args={[2.5, 1.0, 1.5, 7]} />
-        <meshStandardMaterial color="#704c38" roughness={0.95} flatShading />
-      </mesh>
-      <mesh position={[0, -0.22, 0]}>
-        <boxGeometry args={[4.8, 0.65, 4.8]} />
-        <meshStandardMaterial color="#966a4d" roughness={0.9} />
-      </mesh>
-      {/* Grass cap */}
-      <mesh position={[0, 0.22, 0]}>
-        <boxGeometry args={[5.1, 0.3, 5.1]} />
-        <meshStandardMaterial color={colors.grass} roughness={0.85} />
-      </mesh>
-
-      {/* Simplified LOD miniature skyline proportional to real places */}
-      {Array.from({ length: buildingCount }).map((_, idx) => {
-        const bx = ((idx % 3) - 1) * 1.15;
-        const bz = (Math.floor(idx / 3) - 1) * 1.15;
-        const h = 0.45 + ((idx * 7) % 4) * 0.18;
-        const palette = ['#fb923c', '#38bdf8', '#f472b6', '#facc15', '#4ade80'];
-        return (
-          <mesh key={idx} position={[bx, 0.37 + h / 2, bz]}>
-            <boxGeometry args={[0.62, h, 0.62]} />
-            <meshStandardMaterial
-              color={hasFailures && idx === 0 ? '#ff6b7a' : palette[idx % palette.length]}
-              roughness={0.6}
-            />
-          </mesh>
-        );
-      })}
-
-      {/* Selection ring */}
-      {isSelected && (
-        <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.4, 0]}>
-          <ringGeometry args={[2.85, 3.3, 24]} />
-          <meshBasicMaterial color="#7DE2DF" />
-        </mesh>
-      )}
-
-      {/* Repo Banner Signboard */}
-      <Html position={[0, 2.0, 0]} center distanceFactor={25}>
-        <button
-          type="button"
-          onClick={() => onSelect(city, position)}
-          className={`px-2.5 py-1 rounded-lg border text-left shadow-lg whitespace-nowrap transition-colors font-mono ${
-            isSelected
-              ? 'bg-[#35ACBE] border-[#F9FAFB] text-[#1A1D2E]'
-              : 'bg-[#1A1D2E]/95 border-[#7DE2DF]/65 text-[#F9FAFB] hover:border-[#7DE2DF]'
-          }`}
-        >
-          <div className="text-[11px] font-bold leading-tight flex items-center gap-1.5">
-            <span>{city.repoName}</span>
-            <span className={isSelected ? 'text-[#1A1D2E]' : 'text-[#4ade80]'}>{pct}%</span>
-          </div>
-          <div className="text-[9px] opacity-85 mt-0.5">
-            {city.placeCount}/30 places · {city.dominantLanguage}
-          </div>
-        </button>
-      </Html>
-    </group>
-  );
+function makeWorldTexture(regions: WorldRegion[]): THREE.CanvasTexture {
+  const canvas = document.createElement('canvas'); canvas.width = 4096; canvas.height = 2048;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return new THREE.CanvasTexture(canvas);
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  for (const region of regions) {
+    const normal = normalFor(region.index);
+    const theta = Math.atan2(normal.z, -normal.x);
+    const phi = Math.acos(THREE.MathUtils.clamp(normal.y, -1, 1));
+    const u = ((1 - theta / (Math.PI * 2)) % 1 + 1) % 1;
+    const x = u * canvas.width;
+    const y = (phi / Math.PI) * canvas.height;
+    const countScale = Math.sqrt(Math.min(region.places.length / PLACES_PER_CONTINENT, 1));
+    const degrees = 7 + countScale * 13;
+    const latitude = Math.PI / 2 - phi;
+    const rx = Math.max(44, (degrees / 360) * canvas.width / Math.max(0.28, Math.cos(latitude)));
+    const ry = Math.max(44, (degrees / 180) * canvas.height);
+    const seed = region.index * 937 + region.places.length * 101;
+    drawOrganicPatch(ctx, x, y, Math.min(rx, canvas.width * 0.12), Math.min(ry, canvas.height * 0.12), seed);
+    // Repeat across the map seam without creating a second continent.
+    if (x < rx) drawOrganicPatch(ctx, x + canvas.width, y, Math.min(rx, canvas.width * 0.12), Math.min(ry, canvas.height * 0.12), seed);
+    else if (x + rx > canvas.width) drawOrganicPatch(ctx, x - canvas.width, y, Math.min(rx, canvas.width * 0.12), Math.min(ry, canvas.height * 0.12), seed);
+  }
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.generateMipmaps = true;
+  texture.minFilter = THREE.LinearMipmapLinearFilter;
+  texture.magFilter = THREE.LinearFilter;
+  texture.anisotropy = 8;
+  texture.needsUpdate = true;
+  return texture;
 }
 
-function CityBridge({
-  from,
-  to,
-}: {
-  from: [number, number, number];
-  to: [number, number, number];
-}) {
-  const dx = to[0] - from[0];
-  const dz = to[2] - from[2];
-  const len = Math.hypot(dx, dz);
-  if (len <= 0.1) return null;
-  const cx = (from[0] + to[0]) / 2;
-  const cz = (from[2] + to[2]) / 2;
-  const angle = Math.atan2(dx, dz);
-
-  return (
-    <group position={[cx, 0.05, cz]} rotation={[0, angle, 0]}>
-      <mesh>
-        <boxGeometry args={[0.95, 0.16, Math.max(1.2, len - 5.1)]} />
-        <meshStandardMaterial color="#b48358" roughness={0.9} />
-      </mesh>
-      <mesh position={[-0.42, 0.2, 0]}>
-        <boxGeometry args={[0.08, 0.24, Math.max(1.2, len - 5.1)]} />
-        <meshStandardMaterial color="#8d5f3c" roughness={0.9} />
-      </mesh>
-      <mesh position={[0.42, 0.2, 0]}>
-        <boxGeometry args={[0.08, 0.24, Math.max(1.2, len - 5.1)]} />
-        <meshStandardMaterial color="#8d5f3c" roughness={0.9} />
-      </mesh>
-    </group>
-  );
+function ContinentHotspot({ region, onSelect }: { region: WorldRegion; onSelect: (region: WorldRegion) => void }) {
+  const normal = useMemo(() => normalFor(region.index), [region.index]);
+  const orientation = useMemo(() => new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 0, 1), normal), [normal]);
+  const countScale = Math.sqrt(Math.min(region.places.length / PLACES_PER_CONTINENT, 1));
+  const size = 3.1 + countScale * 8;
+  return <group position={normal.clone().multiplyScalar(RADIUS + 0.14).toArray()} quaternion={orientation}
+    onClick={(event) => { event.stopPropagation(); onSelect(region); }}
+    onPointerOver={() => { document.body.style.cursor = 'pointer'; }} onPointerOut={() => { document.body.style.cursor = 'auto'; }}>
+    <mesh><planeGeometry args={[size, size * 0.72]}/><meshBasicMaterial transparent opacity={0} depthWrite={false} side={THREE.DoubleSide}/></mesh>
+    <Html position={[0, size * 0.58, 0.1]} center distanceFactor={72} style={{ pointerEvents: 'none' }}>
+      <div className="rounded border border-[#7DE2DF]/60 bg-[#1A1D2E]/95 px-2 py-1 text-center font-mono text-[10px] text-white shadow whitespace-nowrap">
+        <strong className="block text-[#7DE2DF]">{region.name}</strong><span>{region.places.length} built place{region.places.length === 1 ? '' : 's'}</span>
+      </div>
+    </Html>
+  </group>;
 }
 
-function WorldRig({
-  flyRequestRef,
-  defaultTarget,
-  controlsRef,
-}: {
-  flyRequestRef: React.MutableRefObject<FlyRequest>;
-  defaultTarget: [number, number, number];
-  controlsRef: React.RefObject<OrbitControlsImpl>;
-}) {
-  useFrame(({ camera }) => {
-    const req = flyRequestRef.current;
-    if (!req.active || !controlsRef.current) return;
-    camera.position.lerp(req.pos, 0.14);
-    controlsRef.current.target.lerp(req.target, 0.16);
+function Rim({ segments }: { segments: number }) {
+  return <mesh scale={1.006}>
+    <sphereGeometry args={[RADIUS, segments, Math.max(32, segments / 2)]}/>
+    <shaderMaterial transparent depthWrite={false} vertexShader={`varying vec3 vNormal; varying vec3 vView; void main(){ vec4 mv=modelViewMatrix*vec4(position,1.0); vNormal=normalize(normalMatrix*normal); vView=normalize(-mv.xyz); gl_Position=projectionMatrix*mv; }`} fragmentShader={`varying vec3 vNormal; varying vec3 vView; void main(){ float rim=pow(1.0-max(0.0,dot(normalize(vNormal),normalize(vView))),3.2); gl_FragColor=vec4(0.015,0.12,0.15,rim*0.7); }`}/>
+  </mesh>;
+}
+
+function WorldRig({ flyRef, controlsRef, reducedMotion, isTabVisible, initialFocus }: { flyRef: React.MutableRefObject<FlyRequest>; controlsRef: React.RefObject<OrbitControlsImpl>; reducedMotion: boolean; isTabVisible: boolean; initialFocus: THREE.Vector3 | null }) {
+  const { camera } = useThree();
+  useEffect(() => {
+    if (!initialFocus || !controlsRef.current) return;
+    const target = initialFocus.clone().multiplyScalar(RADIUS);
+    const pos = initialFocus.clone().multiplyScalar(54).add(new THREE.Vector3(0, 3, 0));
+    flyRef.current = { pos, target, active: !reducedMotion };
+    if (reducedMotion) { camera.position.copy(pos); controlsRef.current.target.copy(target); controlsRef.current.update(); }
+  }, [camera, controlsRef, flyRef, initialFocus, reducedMotion]);
+  useFrame(() => {
+    const request = flyRef.current;
+    if (!request.active || reducedMotion || !isTabVisible || !controlsRef.current) return;
+    camera.position.lerp(request.pos, 0.09);
+    controlsRef.current.target.lerp(request.target, 0.11);
     controlsRef.current.update();
-    if (
-      camera.position.distanceTo(req.pos) < 0.18 &&
-      controlsRef.current.target.distanceTo(req.target) < 0.18
-    ) {
-      req.active = false;
-    }
+    if (camera.position.distanceTo(request.pos) < 0.12 && controlsRef.current.target.distanceTo(request.target) < 0.12) request.active = false;
   });
-
-  return (
-    <OrbitControls
-      ref={controlsRef}
-      makeDefault
-      enableDamping
-      dampingFactor={0.07}
-      minDistance={10}
-      maxDistance={120}
-      minPolarAngle={0.28}
-      maxPolarAngle={Math.PI / 2.2}
-      target={defaultTarget}
-      touches={{
-        ONE: THREE.TOUCH.ROTATE,
-        TWO: THREE.TOUCH.DOLLY_PAN,
-      }}
-    />
-  );
+  return <OrbitControls ref={controlsRef} makeDefault enableDamping dampingFactor={0.07} enablePan={false} minDistance={26} maxDistance={95} minPolarAngle={0.03} maxPolarAngle={Math.PI - 0.03} touches={{ ONE: THREE.TOUCH.ROTATE, TWO: THREE.TOUCH.DOLLY_ROTATE }} onStart={() => { flyRef.current.active = false; }} />;
 }
 
-export const WorldCanvas = React.forwardRef<WorldCanvasHandle, WorldCanvasProps>(
-  function WorldCanvas(
-    {
-      country,
-      selectedCityRepoKey,
-      quality,
-      reducedMotion,
-      isTabVisible,
-      onSelectCity,
-      onWebGLUnavailable,
-    },
-    ref
-  ) {
-    const controlsRef = useRef<OrbitControlsImpl>(null);
-    const flyRequestRef = useRef<FlyRequest>({
-      pos: new THREE.Vector3(24, 22, 24),
-      target: new THREE.Vector3(0, 0, 0),
-      active: false,
-    });
+class WorldCanvasErrorBoundary extends Component<{ onError: (msg: string) => void; children: React.ReactNode }, { hasError: boolean }> {
+  state = { hasError: false };
+  static getDerivedStateFromError() { return { hasError: true }; }
+  componentDidCatch(error: Error) { this.props.onError(error.message || 'WebGL world canvas failed'); }
+  render() { return this.state.hasError ? null : this.props.children; }
+}
 
-    // Flatten states' real cities into stable deterministic coordinates, centered around real islands
-    const { cityEntries, bridges } = useMemo(() => {
-      const raw: Array<{ stateIdx: number; city: SavedCityRecord; coord: [number, number] }> = [];
-      country.states.forEach((st, stateIdx) => {
-        st.cities.forEach((city, slotInState) => {
-          raw.push({
-            stateIdx,
-            city,
-            coord: getWorldSlotCoord(stateIdx, slotInState),
-          });
-        });
-      });
+export const WorldCanvas = React.forwardRef<WorldCanvasHandle, WorldCanvasProps>(function WorldCanvas({ country, quality, reducedMotion, isTabVisible, onSelectCity, onWebGLUnavailable }, ref) {
+  const controlsRef = useRef<OrbitControlsImpl>(null);
+  const flyRef = useRef<FlyRequest>({ pos: new THREE.Vector3(...DEFAULT_CAMERA), target: new THREE.Vector3(), active: false });
+  const texture = useMemo(() => makeWorldTexture(country.continents), [country.continents]);
+  useEffect(() => () => texture.dispose(), [texture]);
+  const latest = useMemo(() => country.places.slice().sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))[0], [country.places]);
+  const initialFocus = useMemo(() => latest ? normalFor(latest.address.continent) : null, [latest]);
+  const requestFly = (position: THREE.Vector3, target: THREE.Vector3) => {
+    flyRef.current = { pos: position, target, active: !reducedMotion };
+    if (reducedMotion && controlsRef.current) { controlsRef.current.object.position.copy(position); controlsRef.current.target.copy(target); controlsRef.current.update(); }
+  };
+  useImperativeHandle(ref, () => ({
+    resetCamera: () => { const normal = initialFocus; requestFly(normal ? normal.clone().multiplyScalar(54).add(new THREE.Vector3(0, 3, 0)) : new THREE.Vector3(...DEFAULT_CAMERA), normal ? normal.clone().multiplyScalar(RADIUS) : new THREE.Vector3()); },
+    flyTo: (cameraPos, target) => requestFly(new THREE.Vector3(...cameraPos), new THREE.Vector3(...target)),
+    focusCity: (repoKey) => { const place = country.places.find((item) => item.repoKey === repoKey); if (place) { const normal = normalFor(place.address.continent); requestFly(normal.clone().multiplyScalar(48).add(new THREE.Vector3(0, 3, 0)), normal.clone().multiplyScalar(RADIUS)); } },
+    focusContinent: (index) => { const normal = normalFor(index); requestFly(normal.clone().multiplyScalar(48).add(new THREE.Vector3(0, 3, 0)), normal.clone().multiplyScalar(RADIUS)); },
+  }), [country.places, initialFocus, reducedMotion]);
 
-      if (raw.length === 0) {
-        return {
-          cityEntries: [] as Array<{ city: SavedCityRecord; pos: [number, number, number] }>,
-          bridges: [] as Array<{ id: string; from: [number, number, number]; to: [number, number, number] }>,
-        };
-      }
-
-      const avgX = raw.reduce((s, r) => s + r.coord[0], 0) / raw.length;
-      const avgZ = raw.reduce((s, r) => s + r.coord[1], 0) / raw.length;
-
-      const entries = raw.map((r) => ({
-        stateIdx: r.stateIdx,
-        city: r.city,
-        pos: [r.coord[0] - avgX, 0, r.coord[1] - avgZ] as [number, number, number],
-      }));
-
-      const bridgeList: Array<{ id: string; from: [number, number, number]; to: [number, number, number] }> = [];
-      for (let i = 0; i < entries.length - 1; i += 1) {
-        if (entries[i].stateIdx === entries[i + 1].stateIdx) {
-          bridgeList.push({
-            id: `bridge-${entries[i].city.repoKey}-${entries[i + 1].city.repoKey}`,
-            from: entries[i].pos,
-            to: entries[i + 1].pos,
-          });
-        }
-      }
-
-      return { cityEntries: entries, bridges: bridgeList };
-    }, [country.states]);
-
-    const defaultCameraPos: [number, number, number] = [
-      18 + Math.min(26, cityEntries.length * 2.5),
-      19,
-      20 + Math.min(26, cityEntries.length * 2.5),
-    ];
-
-    useImperativeHandle(
-      ref,
-      () => ({
-        resetCamera: () => {
-          flyRequestRef.current = {
-            pos: new THREE.Vector3(...defaultCameraPos),
-            target: new THREE.Vector3(0, 0, 0),
-            active: true,
-          };
-        },
-        flyTo: (cameraPos, target) => {
-          flyRequestRef.current = {
-            pos: new THREE.Vector3(...cameraPos),
-            target: new THREE.Vector3(...target),
-            active: true,
-          };
-        },
-        focusCity: (repoKey) => {
-          const entry = cityEntries.find((c) => c.city.repoKey === repoKey);
-          if (!entry) return;
-          const [x, y, z] = entry.pos;
-          flyRequestRef.current = {
-            pos: new THREE.Vector3(x + 9, y + 8, z + 9),
-            target: new THREE.Vector3(x, y, z),
-            active: true,
-          };
-        },
-      }),
-      [defaultCameraPos, cityEntries]
-    );
-
-    const handleIslandClick = (city: SavedCityRecord, pos: [number, number, number]) => {
-      flyRequestRef.current = {
-        pos: new THREE.Vector3(pos[0] + 9, pos[1] + 8, pos[2] + 9),
-        target: new THREE.Vector3(pos[0], pos[1], pos[2]),
-        active: true,
-      };
-      onSelectCity(city);
-    };
-
-    return (
-      <WorldCanvasErrorBoundary onError={onWebGLUnavailable}>
-        <div className="w-full h-full">
-          <Canvas
-            dpr={quality === 'high' ? [1, 1.75] : 1}
-            camera={{ position: defaultCameraPos, fov: 38, near: 0.5, far: 480 }}
-            frameloop={isTabVisible ? 'always' : 'demand'}
-            gl={{ antialias: quality === 'high', powerPreference: 'high-performance' }}
-            onPointerMissed={() => undefined}
-          >
-            <color attach="background" args={['#1A1D2E']} />
-            <fog attach="fog" args={['#1A1D2E', 95, 250]} />
-            <ambientLight intensity={0.95} color="#f3fafc" />
-            <directionalLight position={[28, 42, 24]} intensity={1.15} color="#fff9eb" />
-            <directionalLight position={[-22, 16, -24]} intensity={0.4} color="#7DE2DF" />
-
-            <OceanPlane
-              reducedMotion={reducedMotion}
-              isTabVisible={isTabVisible}
-              quality={quality}
-            />
-
-            {cityEntries.map(({ city, pos }) => (
-              <CityIslandIcon
-                key={city.repoKey}
-                city={city}
-                position={pos}
-                isSelected={selectedCityRepoKey === city.repoKey}
-                reducedMotion={reducedMotion}
-                isTabVisible={isTabVisible}
-                onSelect={handleIslandClick}
-              />
-            ))}
-
-            {bridges.map((b) => (
-              <CityBridge key={b.id} from={b.from} to={b.to} />
-            ))}
-
-            <WorldRig
-              flyRequestRef={flyRequestRef}
-              defaultTarget={[0, 0, 0]}
-              controlsRef={controlsRef}
-            />
-          </Canvas>
-        </div>
-      </WorldCanvasErrorBoundary>
-    );
-  }
-);
+  return <WorldCanvasErrorBoundary onError={onWebGLUnavailable}><div className="h-full w-full">
+    <Canvas dpr={quality === 'high' ? [1, 1.5] : 1} camera={{ position: DEFAULT_CAMERA, fov: 38, near: 0.5, far: 140 }} frameloop={isTabVisible ? 'always' : 'demand'} gl={{ antialias: quality === 'high', powerPreference: 'high-performance' }}>
+      <color attach="background" args={['#1A1D2E']} />
+      <mesh><sphereGeometry args={[RADIUS, quality === 'high' ? 128 : 64, quality === 'high' ? 96 : 48]}/><meshBasicMaterial color="#000000" map={texture}/></mesh>
+      <Rim segments={quality === 'high' ? 128 : 64}/>
+      {country.continents.map((region) => <ContinentHotspot key={region.key} region={region} onSelect={onSelectCity}/>)}
+      <WorldRig flyRef={flyRef} controlsRef={controlsRef} reducedMotion={reducedMotion} isTabVisible={isTabVisible} initialFocus={initialFocus}/>
+    </Canvas>
+  </div></WorldCanvasErrorBoundary>;
+});

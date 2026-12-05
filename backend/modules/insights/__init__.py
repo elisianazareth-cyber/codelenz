@@ -1,0 +1,1 @@
+"""Repository insight feature foundation."""

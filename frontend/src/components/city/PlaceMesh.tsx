@@ -43,6 +43,32 @@ const DASHED_EDGE_OFFSETS: Array<{ pos: [number, number, number]; args: [number,
   { pos: [0.78, 0.036, 0.52], args: [0.05, 0.02, 0.34] },
 ];
 
+function placeMeaning(place: CityPlace): string {
+  const payload = place.payload;
+  switch (payload.kind) {
+    case 'analysis-languages': return `${payload.languageName ?? 'Detected languages'} show which programming languages the repository uses.`;
+    case 'analysis-frameworks': return 'Frameworks and tools detected in the repository.';
+    case 'analysis-dependencies': return 'Third-party packages the repository depends on.';
+    case 'analysis-structure': return 'A summary of the repository folders and file organization.';
+    case 'analysis-quality': return 'Repository health checks and codebase size signals.';
+    case 'analysis-purpose': return 'A summary of what the repository is built to do.';
+    case 'task': return `A coding task generated from the repository: ${payload.task.problem_statement}`;
+    case 'solution': return `Generated implementation for ${payload.task?.title ?? `task ${payload.solution.task_id}`}.`;
+    case 'test': return `A ${payload.testSuite.framework} test suite that checks ${payload.task?.title ?? `task ${payload.testSuite.task_id}`} against its requirements.`;
+    case 'validation': return `Sandbox validation for ${payload.task?.title ?? `task ${payload.result.task_id}`}: ${payload.result.tests_passed} of ${payload.result.tests_total} tests passed.`;
+    case 'not-constructed': return `${payload.reason}${payload.detail ? ` ${payload.detail}` : ''}`;
+  }
+}
+
+function placeStatusLabel(place: CityPlace): string {
+  if (place.status === 'constructing') return 'Under construction';
+  if (place.status === 'not-constructed') return 'Not constructed';
+  if (place.status === 'demolishing') return 'Removed from this run';
+  if (place.status === 'passed') return 'Validation passed';
+  if (place.status === 'failed') return 'Validation failed';
+  return 'Built';
+}
+
 export const PlaceMesh: React.FC<PlaceMeshProps> = ({
   place,
   revealed,
@@ -58,6 +84,7 @@ export const PlaceMesh: React.FC<PlaceMeshProps> = ({
 
   const animRef = useRef<THREE.Group>(null);
   const scaffoldRef = useRef<THREE.Mesh>(null);
+  const persistentScaffoldRef = useRef<THREE.Mesh>(null);
   const dustRefs = useRef<Array<THREE.Mesh | null>>([]);
   const beaconRef = useRef<THREE.Mesh>(null);
   const flagRef = useRef<THREE.Mesh>(null);
@@ -65,13 +92,21 @@ export const PlaceMesh: React.FC<PlaceMeshProps> = ({
   const spinRef = useRef<THREE.Mesh>(null);
 
   const animStartRef = useRef<number | null>(null);
+  const demolitionStartRef = useRef<number | null>(null);
   const completedRef = useRef(skipAnimation || reducedMotion);
 
   const isNotConstructed = status === 'not-constructed';
+  const isConstructing = status === 'constructing';
+  const isDemolishing = status === 'demolishing';
   const isPassed = status === 'passed';
   const isFailed = status === 'failed';
 
   useEffect(() => {
+    if (isDemolishing) {
+      completedRef.current = false;
+      demolitionStartRef.current = null;
+      return;
+    }
     if (!revealed) {
       completedRef.current = false;
       animStartRef.current = null;
@@ -91,7 +126,7 @@ export const PlaceMesh: React.FC<PlaceMeshProps> = ({
       completedRef.current = false;
       animStartRef.current = null;
     }
-  }, [revealed, skipAnimation, reducedMotion, isNotConstructed]);
+  }, [revealed, skipAnimation, reducedMotion, isNotConstructed, isDemolishing]);
 
   useEffect(() => {
     if (!hovered) return;
@@ -105,7 +140,7 @@ export const PlaceMesh: React.FC<PlaceMeshProps> = ({
     ? 0.9
     : placeKind === 'tower' || placeKind === 'lighthouse'
     ? 2.65
-    : placeKind === 'office' || placeKind === 'observatory' || placeKind === 'monument'
+    : placeKind === 'office' || placeKind === 'observatory' || placeKind === 'monument' || placeKind === 'inspection-hall'
     ? 2.1
     : placeKind === 'park' || placeKind === 'garden'
     ? 1.1
@@ -114,6 +149,16 @@ export const PlaceMesh: React.FC<PlaceMeshProps> = ({
   useFrame(({ clock }) => {
     if (!revealed || !isTabVisible) return;
     const now = clock.getElapsedTime();
+
+    if (isDemolishing) {
+      if (demolitionStartRef.current === null) demolitionStartRef.current = now;
+      const fade = reducedMotion ? 1 : Math.min(1, (now - demolitionStartRef.current) / 2.1);
+      if (animRef.current) {
+        animRef.current.scale.setScalar(1 - fade);
+        animRef.current.position.y = -fade * 0.28;
+      }
+      return;
+    }
 
     if (beaconRef.current && isSelected) {
       beaconRef.current.rotation.y = reducedMotion ? 0 : now * 1.8;
@@ -221,14 +266,23 @@ export const PlaceMesh: React.FC<PlaceMeshProps> = ({
         <meshStandardMaterial color="#f59e0b" roughness={0.6} />
       </mesh>
       <mesh position={[0, 0.32, 0.165]}>
-        <boxGeometry args={[0.22, 0.1, 0.02]} />
-        <meshStandardMaterial color="#1e293b" />
+        <boxGeometry args={[0.54, 0.1, 0.025]} />
+        <meshStandardMaterial color="#1A1D2E" />
       </mesh>
+      {[-0.19, -0.07, 0.07, 0.19].map((x) => <mesh key={x} position={[x, 0.32, 0.185]} rotation={[0, 0, -0.65]}>
+        <boxGeometry args={[0.055, 0.14, 0.018]} />
+        <meshStandardMaterial color="#fbbf24" />
+      </mesh>)}
     </group>
   );
 
   const renderArchitecture = () => {
+    if (isDemolishing) return <group><mesh position={[-0.28, 0.12, 0.14]} rotation={[0.2, 0.4, -0.25]}><boxGeometry args={[0.62, 0.22, 0.48]}/><meshStandardMaterial color="#64748b" roughness={0.95}/></mesh><mesh position={[0.26, 0.1, -0.18]} rotation={[-0.3, 0.9, 0.15]}><boxGeometry args={[0.54, 0.18, 0.36]}/><meshStandardMaterial color="#475569" roughness={0.95}/></mesh><mesh position={[0.05, 0.08, 0.3]} rotation={[0.1, 0.1, 0.2]}><boxGeometry args={[0.42, 0.14, 0.3]}/><meshStandardMaterial color="#94a3b8" roughness={0.95}/></mesh></group>;
     if (isNotConstructed) return renderNotConstructedFoundation();
+    if (place.payload.kind === 'solution') {
+      const stripe = palette.roof;
+      return <group><mesh position={[0, 0.58, 0]}><boxGeometry args={[1.18, 1.08, 1.1]}/><meshStandardMaterial color="#F9FAFB" roughness={0.55}/></mesh><mesh position={[0, 1.18, 0]} rotation={[0, Math.PI / 4, 0]}><coneGeometry args={[0.86, 0.34, 4]}/><meshStandardMaterial color="#F9FAFB" roughness={0.6} flatShading/></mesh>{[-0.38, 0, 0.38].map((x) => <mesh key={x} position={[x, 0.58, 0.56]}><boxGeometry args={[0.12, 0.94, 0.04]}/><meshStandardMaterial color={stripe} emissive={stripe} emissiveIntensity={0.12}/></mesh>)}</group>;
+    }
 
     const bodyColor = isFailed ? '#475569' : palette.primary;
     switch (placeKind) {
@@ -426,6 +480,17 @@ export const PlaceMesh: React.FC<PlaceMeshProps> = ({
           </group>
         );
 
+      case 'inspection-hall':
+        return (
+          <group>
+            <mesh position={[0, 0.48, 0]}><boxGeometry args={[1.28, 0.92, 1.08]} /><meshStandardMaterial color={bodyColor} roughness={0.55} /></mesh>
+            {[-0.46, 0, 0.46].map((x) => <mesh key={x} position={[x, 0.48, 0.56]}><boxGeometry args={[0.11, 0.9, 0.07]} /><meshStandardMaterial color={palette.trim} /></mesh>)}
+            <mesh position={[0, 1.05, 0]}><boxGeometry args={[1.42, 0.16, 1.2]} /><meshStandardMaterial color={palette.roof} /></mesh>
+            <mesh ref={flagRef} position={[0.42, 1.55, 0]}><boxGeometry args={[0.045, 0.9, 0.045]} /><meshStandardMaterial color={palette.trim} /></mesh>
+            <mesh position={[0.58, 1.78, 0]}><boxGeometry args={[0.38, 0.24, 0.035]} /><meshStandardMaterial color={isFailed ? '#ff6b7a' : '#4ade80'} /></mesh>
+          </group>
+        );
+
       case 'office':
       case 'workshop':
       case 'tower': {
@@ -536,6 +601,8 @@ export const PlaceMesh: React.FC<PlaceMeshProps> = ({
         </mesh>
       )}
 
+      {isConstructing && <mesh ref={persistentScaffoldRef} position={[0, heightApprox / 2, 0]}><boxGeometry args={[1.5, heightApprox + 0.15, 1.5]}/><meshBasicMaterial color="#fbbf24" wireframe transparent opacity={0.72}/></mesh>}
+
       {/* Needs-repair scaffold if validation failed (building exists, validation failed) */}
       {isFailed && (
         <mesh position={[0, heightApprox / 2, 0]}>
@@ -576,8 +643,18 @@ export const PlaceMesh: React.FC<PlaceMeshProps> = ({
           setHovered(false);
         }}
       >
-        {renderArchitecture()}
+        <group scale={[place.footprintScale ?? 1, place.heightScale ?? 1, place.footprintScale ?? 1]}>{renderArchitecture()}</group>
       </group>
+
+      {isConstructing && <Html position={[0, heightApprox + 0.75, 0]} center distanceFactor={18} style={{ pointerEvents: 'none' }}><div className="whitespace-nowrap rounded border border-[#fbbf24] bg-[#1A1D2E]/95 px-2 py-0.5 font-mono text-[9px] font-bold text-[#fbbf24]">Under construction</div></Html>}
+
+      {hovered && <Html position={[0, heightApprox + 1.2, 0]} center distanceFactor={18} style={{ pointerEvents: 'none' }}>
+        <div className="w-56 rounded-lg border border-[#7DE2DF]/50 bg-[#1A1D2E]/95 px-3 py-2 text-left shadow-xl backdrop-blur-md">
+          <div className="font-mono text-[11px] font-bold text-[#F9FAFB]">{place.title}</div>
+          <div className="mt-0.5 text-[10px] text-[#7DE2DF]">{placeStatusLabel(place)} · {place.subtitle}</div>
+          <p className="mt-1 whitespace-normal text-[10px] leading-relaxed text-slate-200">{placeMeaning(place)}</p>
+        </div>
+      </Html>}
 
       {/* Not-Constructed warning pill */}
       {isNotConstructed && (

@@ -1,0 +1,136 @@
+{
+  "latest": {
+    "repo_url": "https://github.com/tiangolo/fastapi",
+    "run_id": "a35baa3909e6",
+    "commit": null,
+    "status": "unavailable",
+    "features": {
+      "quality": {
+        "status": "unavailable",
+        "data": null,
+        "error": "Repository fetch failed; verify the GitHub URL and access token",
+        "generated_at": "2026-12-04T16:11:35.180640Z"
+      },
+      "debt": {
+        "status": "unavailable",
+        "data": null,
+        "error": "Repository fetch failed; verify the GitHub URL and access token",
+        "generated_at": "2026-12-04T16:11:35.180640Z"
+      },
+      "security": {
+        "status": "unavailable",
+        "data": null,
+        "error": "Repository fetch failed; verify the GitHub URL and access token",
+        "generated_at": "2026-12-04T16:11:35.180640Z"
+      },
+      "roadmap": {
+        "status": "unavailable",
+        "data": null,
+        "error": "Repository fetch failed; verify the GitHub URL and access token",
+        "generated_at": "2026-12-04T16:11:35.180640Z"
+      },
+      "explainer": {
+        "status": "unavailable",
+        "data": null,
+        "error": "Repository fetch failed; verify the GitHub URL and access token",
+        "generated_at": "2026-12-04T16:11:35.180640Z"
+      },
+      "pr_review": {
+        "status": "unavailable",
+        "data": null,
+        "error": "Repository fetch failed; verify the GitHub URL and access token",
+        "generated_at": "2026-12-04T16:11:35.180640Z"
+      },
+      "skills": {
+        "status": "unavailable",
+        "data": null,
+        "error": "Repository fetch failed; verify the GitHub URL and access token",
+        "generated_at": "2026-12-04T16:11:35.180640Z"
+      },
+      "health": {
+        "status": "unavailable",
+        "data": null,
+        "error": "Repository fetch failed; verify the GitHub URL and access token",
+        "generated_at": "2026-12-04T16:11:35.180640Z"
+      },
+      "timeline": {
+        "status": "unavailable",
+        "data": null,
+        "error": "Repository fetch failed; verify the GitHub URL and access token",
+        "generated_at": "2026-12-04T16:11:35.180640Z"
+      },
+      "architecture": {
+        "status": "unavailable",
+        "data": null,
+        "error": "Repository fetch failed; verify the GitHub URL and access token",
+        "generated_at": "2026-12-04T16:11:35.180640Z"
+      }
+    },
+    "generated_at": "2026-12-04T16:11:30.211186Z"
+  },
+  "previous": null,
+  "task_difficulty": {
+    "status": "ok",
+    "data": {
+      "tasks": {
+        "task-001": {
+          "level": "Advanced",
+          "score": 51,
+          "reasons": [
+            "5 related file(s), 605 source lines (+20).",
+            "3 requirement(s) (+9).",
+            "4 acceptance criterion/criteria (+12)."
+          ],
+          "related_files": [
+            "docs/de/docs/history-design-future.md",
+            "docs/de/docs/advanced/dataclasses.md",
+            "docs/de/docs/advanced/generate-clients.md",
+            "docs/de/docs/advanced/openapi-callbacks.md",
+            "docs/de/docs/advanced/request-body-limits.md"
+          ],
+          "code_lines": 605,
+          "complex_functions": 0
+        },
+        "task-002": {
+          "level": "Advanced",
+          "score": 53,
+          "reasons": [
+            "5 related file(s), 730 source lines (+22).",
+            "3 requirement(s) (+9).",
+            "4 acceptance criterion/criteria (+12)."
+          ],
+          "related_files": [
+            ".github/workflows/build-docs.yml",
+            "docs/language_names.yml",
+            "docs/missing-translation.md",
+            "docs/de/docs/python-types.md",
+            "docs/de/docs/advanced/advanced-python-types.md"
+          ],
+          "code_lines": 730,
+          "complex_functions": 0
+        },
+        "task-003": {
+          "level": "Advanced",
+          "score": 68,
+          "reasons": [
+            "5 related file(s), 692 source lines (+22).",
+            "3 requirement(s) (+9).",
+            "4 acceptance criterion/criteria (+12).",
+            "Touches security-sensitive or concurrent concerns (+15)."
+          ],
+          "related_files": [
+            ".github/workflows/create-draft-release.yml",
+            "docs/de/docs/benchmarks.md",
+            "docs/de/docs/advanced/additional-responses.md",
+            "docs/de/docs/advanced/events.md",
+            "docs/de/docs/advanced/generate-clients.md"
+          ],
+          "code_lines": 692,
+          "complex_functions": 0
+        }
+      }
+    },
+    "error": null,
+    "generated_at": "2026-12-05T06:09:23.629822Z"
+  }
+}

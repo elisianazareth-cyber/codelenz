@@ -2,16 +2,17 @@ import React, { useEffect, useId, useState } from 'react';
 import { BarChart3, RefreshCw } from 'lucide-react';
 import { getReport } from '../api/client';
 import {
-  GRAPH_PALETTE,
   SegmentedBar,
   VerticalTrendBarChart,
 } from '../components/BarCharts';
+import { chartColor, chartScale } from '../utils/chartPalette';
 import type { Report } from '../types/api';
 import { StatusBadge } from '../components/StatusBadge';
 
 interface ReportPageProps {
   report: Report | null;
   onReportLoaded: (report: Report) => void;
+  allowLatestRefresh?: boolean;
 }
 
 interface ScoreGaugeProps {
@@ -25,7 +26,6 @@ const ScoreGauge: React.FC<ScoreGaugeProps> = ({
   label,
   score,
   subtitle,
-  variant = 'blue',
 }) => {
   const gradId = useId().replace(/:/g, '');
   const clamped = Math.max(0, Math.min(100, score));
@@ -33,15 +33,9 @@ const ScoreGauge: React.FC<ScoreGaugeProps> = ({
   const circumference = 2 * Math.PI * radius;
   const offset = circumference - (clamped / 100) * circumference;
 
-  const gradientStops =
-    variant === 'blue'
-      ? { start: '#1A1D2E', mid: '#35ACBE', end: '#7DE2DF' }
-      : { start: '#F59E0B', mid: '#EC4899', end: '#A855F7' };
-
-  const barGradient =
-    variant === 'blue'
-      ? 'linear-gradient(90deg, #1A1D2E 0%, #35ACBE 55%, #7DE2DF 100%)'
-      : 'linear-gradient(90deg, #FACC15 0%, #FB923C 50%, #EC4899 100%)';
+  const scale = chartScale(10);
+  const gradientStops = { start: scale[0], mid: scale[4], end: scale[9] };
+  const barGradient = `linear-gradient(90deg, ${gradientStops.start} 0%, ${gradientStops.mid} 55%, ${gradientStops.end} 100%)`;
 
   return (
     <div className="cl-card flex items-center gap-5 rounded-xl p-5">
@@ -97,7 +91,7 @@ const ScoreGauge: React.FC<ScoreGaugeProps> = ({
   );
 };
 
-export const ReportPage: React.FC<ReportPageProps> = ({ report, onReportLoaded }) => {
+export const ReportPage: React.FC<ReportPageProps> = ({ report, onReportLoaded, allowLatestRefresh = true }) => {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -115,7 +109,7 @@ export const ReportPage: React.FC<ReportPageProps> = ({ report, onReportLoaded }
   };
 
   useEffect(() => {
-    if (!report) {
+    if (!report && allowLatestRefresh) {
       void loadLatestReport();
     }
   }, []);
@@ -151,7 +145,7 @@ export const ReportPage: React.FC<ReportPageProps> = ({ report, onReportLoaded }
           </h1>
           <p className="mt-1 text-sm text-[var(--cl-text-secondary)]">{report.summary}</p>
         </div>
-        <button
+        {allowLatestRefresh && <button
           type="button"
           onClick={loadLatestReport}
           disabled={loading}
@@ -159,7 +153,7 @@ export const ReportPage: React.FC<ReportPageProps> = ({ report, onReportLoaded }
         >
           <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
           <span>Refresh</span>
-        </button>
+        </button>}
       </div>
 
       {/* Reliability & Diversity Charts */}
@@ -190,15 +184,13 @@ export const ReportPage: React.FC<ReportPageProps> = ({ report, onReportLoaded }
             </span>
           </div>
           <VerticalTrendBarChart
-            items={report.per_task_results.map((res, idx) => ({
+            items={report.per_task_results.map((res) => ({
               label: res.task_id,
               value:
                 res.tests_total > 0
                   ? Math.round((res.tests_passed / res.tests_total) * 100)
                   : 0,
-              color: res.passed
-                ? '#35ACBE'
-                : GRAPH_PALETTE[idx % GRAPH_PALETTE.length],
+              color: chartColor(res.tests_total ? res.tests_passed / res.tests_total : 0),
               meta: `${res.tests_passed}/${res.tests_total} · ${res.runtime_ms}ms`,
             }))}
           />
@@ -214,14 +206,12 @@ export const ReportPage: React.FC<ReportPageProps> = ({ report, onReportLoaded }
             </span>
           </div>
           <div className="space-y-3.5">
-            {report.per_task_results.map((res, idx) => {
+            {report.per_task_results.map((res) => {
               const pct =
                 res.tests_total > 0
                   ? Math.round((res.tests_passed / res.tests_total) * 100)
                   : 0;
-              const segColor = res.passed
-                ? '#35ACBE'
-                : GRAPH_PALETTE[idx % GRAPH_PALETTE.length];
+              const segColor = chartColor(pct / 100);
               return (
                 <div key={res.task_id} className="space-y-1.5">
                   <div className="flex justify-between font-mono text-xs">

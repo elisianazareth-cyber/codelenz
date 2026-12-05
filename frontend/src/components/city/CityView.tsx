@@ -19,7 +19,6 @@ import { CodeBlock } from '../CodeBlock';
 import type { PageId } from '../Navbar';
 import {
   getWorldOwnerKey,
-  loadWorldState,
   saveCompletedCityToWorld,
 } from '../../utils/worldStorage';
 import {
@@ -36,14 +35,19 @@ import {
   type CitySelection,
 } from './CityCanvas';
 import type { QualityLevel } from './ReportDistrict';
-import { WorldMapView } from './WorldMapView';
+import { loadCitySnapshot } from '../../utils/cityPersistence';
+import { normalizeRepoKey } from '../../utils/worldStorage';
+import { explainInsightPath } from '../../api/insights';
+import type { CodeExplanation, DifficultyResult, InsightEnvelope } from '../../types/insights';
 
 interface CityViewProps {
   run: PipelineRunStatus | null;
+  difficultyLevels?: Record<string, DifficultyResult>;
   hydratedRunId?: string | null;
   onNavigate: (page: PageId) => void;
   onSwitchToSimpleView: (reason?: string) => void;
   onOpenWorld?: () => void;
+  onViewInWorld?: (repoUrl: string) => void;
 }
 
 function getGameLoaderStatus(
@@ -179,19 +183,14 @@ function formatDistrictCountText(summary: DistrictSummary): string {
 
 export const CityView: React.FC<CityViewProps> = ({
   run,
+  difficultyLevels = {},
   hydratedRunId,
   onNavigate,
   onSwitchToSimpleView,
-  onOpenWorld,
+  onViewInWorld,
 }) => {
   const { user } = useAuth();
   const ownerKey = getWorldOwnerKey(user?.email || user?.name);
-  const ownerDisplayName = user?.name || user?.email || 'Explorer';
-
-  const [showWorldInline, setShowWorldInline] = useState(false);
-  const [worldCityCount, setWorldCityCount] = useState(
-    () => loadWorldState(ownerKey).cities.length
-  );
 
   const [reducedMotion, setReducedMotion] = useState<boolean>(() => {
     if (typeof window === 'undefined' || !window.matchMedia) return false;
@@ -211,17 +210,18 @@ export const CityView: React.FC<CityViewProps> = ({
   const [revealedIds, setRevealedIds] = useState<Set<string>>(new Set());
   const [skipAnimIds, setSkipAnimIds] = useState<Set<string>>(new Set());
   const [inspectingPlaceId, setInspectingPlaceId] = useState<string | null>(null);
+  const [demolishingPlaces, setDemolishingPlaces] = useState<CityPlace[]>([]);
+  const [buildingExplanation, setBuildingExplanation] = useState<InsightEnvelope<CodeExplanation> | null>(null);
+  const [explanationBusy, setExplanationBusy] = useState(false);
 
   const canvasRef = useRef<CityCanvasHandle>(null);
   const lastRunIdRef = useRef<string | null>(null);
 
-  const builtCity = useMemo(() => buildCityFromRun(run), [run]);
+  const builtCity = useMemo(() => buildCityFromRun(run, difficultyLevels), [run, difficultyLevels]);
+  const citySnapshot = useMemo(() => run?.repo_url ? loadCitySnapshot(run.repo_url) : null, [run?.repo_url, run?.run_id, run?.status]);
+  const displayPlaces = useMemo(() => [...builtCity.places, ...demolishingPlaces], [builtCity.places, demolishingPlaces]);
   const loaderStatus = useMemo(() => getGameLoaderStatus(run, builtCity), [run, builtCity]);
   const webglSupported = useMemo(() => isWebGLSupported(), []);
-
-  useEffect(() => {
-    setWorldCityCount(loadWorldState(ownerKey).cities.length);
-  }, [ownerKey]);
 
   useEffect(() => {
     if (!webglSupported) {
@@ -250,6 +250,7 @@ export const CityView: React.FC<CityViewProps> = ({
     if (currentRunId !== lastRunIdRef.current) {
       lastRunIdRef.current = currentRunId;
       setSelection(null);
+      setBuildingExplanation(null);
       setInspectingPlaceId(null);
 
       const isHydratedSnapshot =
@@ -257,7 +258,8 @@ export const CityView: React.FC<CityViewProps> = ({
         hydratedRunId === currentRunId &&
         (run?.status === 'done' || run?.status === 'failed');
 
-      if (isHydratedSnapshot) {
+      const existingTown = Boolean(citySnapshot?.latest.run_id !== currentRunId && citySnapshot && run?.repo_url && normalizeRepoKey(citySnapshot.latest.repo_url) === normalizeRepoKey(run.repo_url));
+      if (isHydratedSnapshot || existingTown) {
         const allIds = new Set(builtCity.places.map((p) => p.id));
         setRevealedIds(allIds);
         setSkipAnimIds(allIds);
@@ -268,11 +270,39 @@ export const CityView: React.FC<CityViewProps> = ({
         setEnteredCity(false);
       }
     }
-  }, [run?.run_id, run?.status, hydratedRunId, builtCity.places]);
+  }, [run?.run_id, run?.status, hydratedRunId, builtCity.places, citySnapshot]);
+
+  useEffect(() => {
+    if (!run || !citySnapshot || citySnapshot.latest.run_id !== run.run_id || !citySnapshot.previous) return;
+    const changedIds = new Set<string>();
+    citySnapshot.changes.forEach((change) => {
+      if (change.category === 'languages') builtCity.places.filter((place) => place.id.startsWith('s1-language-')).forEach((place) => changedIds.add(place.id));
+      if (change.category === 'frameworks') changedIds.add('s1-frameworks');
+      if (change.category === 'dependencies') changedIds.add('s1-dependencies');
+      if (change.category === 'tasks' || change.category === 'solutions' || change.category === 'tests' || change.category === 'validation') {
+        const stagePrefix = change.category === 'tasks' ? 'tasks' : change.category === 'solutions' ? 'solutions' : change.category === 'tests' ? 'tests' : 'validation';
+        builtCity.places.filter((place) => place.stage === stagePrefix && normalizeRepoKey(`${change.key}`) === normalizeRepoKey(place.linkedTaskId || '')).forEach((place) => changedIds.add(place.id));
+      }
+    });
+    if (changedIds.size) {
+      setRevealedIds((current) => new Set([...current].filter((id) => !changedIds.has(id))));
+      setSkipAnimIds((current) => new Set([...current].filter((id) => !changedIds.has(id))));
+    }
+    const previousPlaces = buildCityFromRun(citySnapshot.previous).places;
+    const currentIds = new Set(builtCity.places.map((place) => place.id));
+    const removedPlaces = previousPlaces.filter((place) => !currentIds.has(place.id)).map((place) => ({ ...place, status: 'demolishing' as const, badgeText: 'Removed' }));
+    if (removedPlaces.length) {
+      setDemolishingPlaces(removedPlaces);
+      setRevealedIds((current) => new Set([...current, ...removedPlaces.map((place) => place.id)]));
+      setSkipAnimIds((current) => new Set([...current, ...removedPlaces.map((place) => place.id)]));
+      const timer = window.setTimeout(() => setDemolishingPlaces([]), reducedMotion ? 0 : 2200);
+      return () => window.clearTimeout(timer);
+    }
+  }, [run?.run_id, run?.status, citySnapshot, builtCity.places, reducedMotion]);
 
   // Visual build queue: reveal places one-by-one at a watchable pace
   useEffect(() => {
-    const placeIds = builtCity.places.map((p) => p.id);
+    const placeIds = displayPlaces.map((p) => p.id);
     const nextUnrevealed = placeIds.find((id) => !revealedIds.has(id));
     if (!nextUnrevealed) return;
 
@@ -290,7 +320,7 @@ export const CityView: React.FC<CityViewProps> = ({
     }, 260);
 
     return () => window.clearTimeout(timer);
-  }, [builtCity.places, revealedIds, reducedMotion, isTabVisible]);
+  }, [displayPlaces, revealedIds, reducedMotion, isTabVisible]);
 
   // Brief inspector vehicle target during running validation
   useEffect(() => {
@@ -309,37 +339,14 @@ export const CityView: React.FC<CityViewProps> = ({
   useEffect(() => {
     if (!run || !run.repo_url) return;
     if (builtCity.builtCount > 0 || run.status === 'done' || run.status === 'failed') {
-      const nextStore = saveCompletedCityToWorld(ownerKey, run, builtCity.builtCount);
-      setWorldCityCount(nextStore.cities.length);
+      saveCompletedCityToWorld(ownerKey, run, builtCity.builtCount);
     }
   }, [run, ownerKey, builtCity.builtCount]);
 
   const selectedPlace = useMemo(() => {
     if (selection?.kind !== 'place' || !selection.placeId) return null;
-    return builtCity.places.find((p) => p.id === selection.placeId) ?? null;
-  }, [builtCity.places, selection]);
-
-  const openWorldView = () => {
-    if (onOpenWorld) {
-      onOpenWorld();
-    } else {
-      setShowWorldInline(true);
-    }
-  };
-
-  if (showWorldInline) {
-    return (
-      <WorldMapView
-        ownerKey={ownerKey}
-        ownerDisplayName={ownerDisplayName}
-        quality={quality}
-        onChangeQuality={setQuality}
-        reducedMotion={reducedMotion}
-        isTabVisible={isTabVisible}
-        onBack={() => setShowWorldInline(false)}
-      />
-    );
-  }
+    return displayPlaces.find((p) => p.id === selection.placeId) ?? null;
+  }, [displayPlaces, selection]);
 
   const isFinished = run?.status === 'done' || run?.status === 'failed';
   const showGameLoaderOverlay = !enteredCity;
@@ -357,7 +364,7 @@ export const CityView: React.FC<CityViewProps> = ({
           isFinished={isFinished}
           terrain={builtCity.terrain}
           report={run?.report ?? null}
-          places={builtCity.places}
+          places={displayPlaces}
           districtSummaries={builtCity.districtSummaries}
           revealedPlaceIds={revealedIds}
           skipAnimationIds={skipAnimIds}
@@ -379,7 +386,7 @@ export const CityView: React.FC<CityViewProps> = ({
         />
       </div>
 
-      {/* TOP HUD BAR: City Name + World + Simple View */}
+      {/* TOP HUD BAR: City Name + Simple View */}
       <div className="pointer-events-none absolute top-3 left-3 right-3 z-20 flex flex-wrap items-center justify-between gap-2">
         <div className="pointer-events-auto flex items-center gap-2.5 rounded-xl border border-[#7DE2DF]/45 bg-[#1A1D2E]/88 px-3.5 py-2 backdrop-blur-md">
           <Sparkles className="h-4 w-4 text-[#7DE2DF]" />
@@ -409,15 +416,6 @@ export const CityView: React.FC<CityViewProps> = ({
             className="rounded-lg border border-slate-700 bg-[#1A1D2E]/90 px-2.5 py-1.5 font-mono text-xs font-medium text-slate-200 backdrop-blur-sm hover:border-[#7DE2DF]/60"
           >
             Quality: {quality === 'high' ? 'High' : 'Low'}
-          </button>
-
-          <button
-            type="button"
-            onClick={openWorldView}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-[#7DE2DF]/55 bg-[#35ACBE]/25 px-3 py-1.5 font-mono text-xs font-bold text-[#7DE2DF] backdrop-blur-sm hover:bg-[#35ACBE]/40"
-          >
-            <Globe2 className="h-3.5 w-3.5" />
-            World ({worldCityCount})
           </button>
 
           <button
@@ -466,16 +464,9 @@ export const CityView: React.FC<CityViewProps> = ({
                     className="inline-flex items-center gap-2 rounded-xl bg-[#35ACBE] px-5 py-2.5 font-mono text-sm font-bold text-[#1A1D2E] shadow-lg transition hover:bg-[#7DE2DF]"
                   >
                     <Compass className="h-4 w-4" />
-                    Enter city
+                  Enter place
                   </button>
-                  <button
-                    type="button"
-                    onClick={openWorldView}
-                    className="inline-flex items-center gap-2 rounded-xl border border-[#7DE2DF]/60 bg-[#1A1D2E]/90 px-5 py-2.5 font-mono text-sm font-bold text-[#7DE2DF] transition hover:bg-[#35ACBE]/20"
-                  >
-                    <Globe2 className="h-4 w-4" />
-                    World
-                  </button>
+                  {run?.repo_url && <button type="button" onClick={() => onViewInWorld?.(run.repo_url)} className="inline-flex items-center gap-2 rounded-xl border border-[#7DE2DF]/45 bg-[#1A1D2E] px-4 py-2.5 font-mono text-xs font-bold text-[#7DE2DF]"><Globe2 className="h-4 w-4"/>View in World</button>}
                 </>
               ) : (
                 <button
@@ -558,7 +549,14 @@ export const CityView: React.FC<CityViewProps> = ({
       )}
 
       {/* SIDE INSPECTOR DRAWER WHEN CLICKING A PLACE, NOT-CONSTRUCTED PLOT, OR REPORT HALL */}
-      {(selectedPlace || selection?.kind === 'report') && (
+      {enteredCity && citySnapshot?.previous && citySnapshot.latest.run_id === run?.run_id && (
+        <div className="absolute left-3 top-16 z-20 w-72 max-w-[calc(100vw-1.5rem)] rounded-xl border border-[var(--cl-border-strong)] bg-[var(--cl-surface-strong)]/95 p-3 text-[var(--cl-text)] shadow-xl backdrop-blur-md">
+          <div className="flex items-center justify-between gap-2"><h2 className="font-mono text-xs font-bold">What changed</h2><span className="text-[10px] text-[var(--cl-text-muted)]">Last analyzed {new Date(citySnapshot.lastAnalyzed).toLocaleDateString()}</span></div>
+          {citySnapshot.changes.length ? <><div className="mt-2 flex flex-wrap gap-2 text-[10px]"><span className="rounded bg-[var(--cl-surface-soft)] px-2 py-1">+{citySnapshot.changes.filter((change) => change.kind === 'added').length} added</span><span className="rounded bg-[var(--cl-surface-soft)] px-2 py-1">{citySnapshot.changes.filter((change) => change.kind === 'changed').length} changed</span><span className="rounded bg-[var(--cl-surface-soft)] px-2 py-1">−{citySnapshot.changes.filter((change) => change.kind === 'removed').length} removed</span></div><ul className="mt-2 max-h-24 space-y-1 overflow-y-auto text-[10px] text-[var(--cl-text-secondary)]">{citySnapshot.changes.slice(0, 8).map((change, index) => <li key={`${change.category}-${change.key}-${index}`}><span className="capitalize text-[var(--cl-accent)]">{change.kind}</span> {change.label} <span className="text-[var(--cl-text-muted)]">· {change.category}</span></li>)}</ul></> : <p className="mt-2 text-[10px] text-[var(--cl-text-secondary)]">No changes since last analysis.</p>}
+        </div>
+      )}
+
+      {(selectedPlace || selection?.kind === 'report' || selection?.kind === 'analysis') && (
         <div className="absolute top-16 right-3 bottom-16 z-30 flex w-96 max-w-[92vw] flex-col overflow-hidden rounded-2xl border border-[#7DE2DF]/55 bg-[#151828]/96 shadow-2xl backdrop-blur-md">
           <div className="flex items-start justify-between gap-2 border-b border-slate-700/80 bg-[#1A1D2E] px-4 py-3">
             <div className="min-w-0">
@@ -571,6 +569,11 @@ export const CityView: React.FC<CityViewProps> = ({
                     {selectedPlace.title}
                   </h3>
                   <p className="truncate text-xs text-slate-400">{selectedPlace.subtitle}</p>
+                </>
+              ) : selection?.kind === 'analysis' ? (
+                <>
+                  <div className="font-mono text-[10px] font-bold uppercase tracking-wider text-[#7DE2DF]">Repository Analysis</div>
+                  <h3 className="truncate text-sm font-bold text-[#F9FAFB]">{builtCity.repoName}</h3>
                 </>
               ) : (
                 <>
@@ -629,7 +632,26 @@ export const CityView: React.FC<CityViewProps> = ({
               </div>
             )}
 
-            {selectedPlace && <PlaceInspectorBody place={selectedPlace} />}
+            {selection?.kind === 'analysis' && run?.analysis && (
+              <div className="space-y-3">
+                <div className="rounded-lg border border-slate-700 bg-[#1A1D2E] p-3"><div className="font-semibold text-slate-100">Stage 1 Output</div><p className="mt-1 leading-relaxed text-slate-300">{run.analysis.purpose_summary || run.analysis.structure_summary}</p>{run.analysis.stats && <div className="mt-2 grid grid-cols-3 gap-2 text-[10px]"><span>Files <b className="block text-white">{run.analysis.stats.files}</b></span><span>Lines <b className="block text-white">{run.analysis.stats.lines_of_code.toLocaleString()}</b></span><span>Folders <b className="block text-white">{run.analysis.stats.folders}</b></span></div>}<a href={run.analysis.repo_url} target="_blank" rel="noreferrer" className="mt-2 inline-flex items-center gap-1 text-[11px] text-[#7DE2DF] underline">Open repository ↗</a>{run.analysis.activity && <div className="mt-1 text-[10px] text-slate-400">{run.analysis.activity.stars.toLocaleString()} stars · {run.analysis.activity.forks.toLocaleString()} forks</div>}</div>
+                {builtCity.places.filter((place) => place.stage === 'analysis').map((place) => <div key={place.id} className="rounded-lg border border-slate-700/70 bg-[#1A1D2E]/70 p-3"><PlaceInspectorBody place={place}/></div>)}
+              </div>
+            )}
+
+            {selectedPlace && <><PlaceInspectorBody place={selectedPlace} difficulty={difficultyLevels[selectedPlace.linkedTaskId || '']} /><div className="border-t border-slate-700 pt-3"><p className="mb-2 text-[10px] uppercase tracking-wider text-slate-400">Repository views</p><div className="grid grid-cols-2 gap-2">{([['insights', 'Insights'], ['health', 'Health'], ['timeline', 'Timeline'], ['pr_review', 'PR Review'], ...(user ? [['practice', 'Practice'] as const] : [])] as const).map(([page, label]) => <button type="button" key={page} onClick={() => onNavigate(page)} className="rounded-lg border border-slate-700 px-2 py-2 text-[10px] text-slate-200 hover:bg-slate-800">{label}</button>)}</div></div></>}
+            {selectedPlace && (selectedPlace.payload.kind === 'task' || selectedPlace.payload.kind === 'solution') && <div className="space-y-2 border-t border-slate-700 pt-3"><button type="button" disabled={explanationBusy || !run?.repo_url} onClick={() => {
+              if (!run?.repo_url) return;
+              const parsed = new URL(run.repo_url);
+              const [owner, repo] = parsed.pathname.split('/').filter(Boolean);
+              if (!owner || !repo) return;
+              setExplanationBusy(true);
+              setBuildingExplanation(null);
+              void explainInsightPath(owner, repo.replace(/\.git$/, ''), { overview: true, repository_summary: `${run.analysis?.purpose_summary || ''}\n${run.analysis?.structure_summary || ''}` })
+                .then(setBuildingExplanation).catch((error) => setBuildingExplanation({ status: 'unavailable', data: null, error: error instanceof Error ? error.message : 'Explanation unavailable.', generated_at: new Date().toISOString() }))
+                .finally(() => setExplanationBusy(false));
+            }} className="w-full rounded-lg bg-[#35ACBE] px-3 py-2 font-mono text-[11px] font-bold text-[#1A1D2E] disabled:opacity-60">{explanationBusy ? 'Explaining…' : 'Explain this repository'} </button>
+              {buildingExplanation?.error && <p className="text-[10px] text-amber-300">{buildingExplanation.error}</p>}{buildingExplanation?.data && <div className="rounded-lg bg-slate-900/80 p-3 text-[11px] text-slate-200"><div className="font-semibold text-[#7DE2DF]">{buildingExplanation.data.beginner_summary}</div><p className="mt-1">{buildingExplanation.data.what_it_does}</p></div>}</div>}
           </div>
         </div>
       )}
@@ -637,7 +659,7 @@ export const CityView: React.FC<CityViewProps> = ({
   );
 };
 
-const PlaceInspectorBody: React.FC<{ place: CityPlace }> = ({ place }) => {
+const PlaceInspectorBody: React.FC<{ place: CityPlace; difficulty?: DifficultyResult }> = ({ place, difficulty }) => {
   const { payload } = place;
 
   switch (payload.kind) {
@@ -668,8 +690,8 @@ const PlaceInspectorBody: React.FC<{ place: CityPlace }> = ({ place }) => {
     case 'analysis-languages':
       return (
         <div className="space-y-2.5">
-          <div className="font-semibold text-slate-200">Detected Languages</div>
-          {payload.analysis.languages.map((lang, idx) => (
+          <div className="font-semibold text-slate-200">{payload.languageName || 'Detected Languages'}</div>
+          {(payload.languageName ? payload.analysis.languages.filter((lang) => lang.name === payload.languageName) : payload.analysis.languages).map((lang, idx) => (
             <div key={lang.name} className="space-y-1">
               <div className="flex justify-between">
                 <span>{lang.name}</span>
@@ -690,16 +712,14 @@ const PlaceInspectorBody: React.FC<{ place: CityPlace }> = ({ place }) => {
       return (
         <div className="space-y-2">
           <div className="font-semibold text-slate-200">Frameworks & Stack</div>
-          <div className="flex flex-wrap gap-1.5">
-            {payload.analysis.frameworks.map((fw) => (
+          {payload.analysis.framework_categories ? Object.entries(payload.analysis.framework_categories).map(([category, items]) => <div key={category}><div className="mb-1 text-[10px] uppercase tracking-wide text-slate-400">{category}</div><div className="flex flex-wrap gap-1.5">{items.map((fw) => (
               <span
                 key={fw}
                 className="rounded-md border border-[#35ACBE]/40 bg-[#35ACBE]/15 px-2 py-1 text-[#7DE2DF]"
               >
                 {fw}
               </span>
-            ))}
-          </div>
+            ))}</div></div>) : <div className="flex flex-wrap gap-1.5">{payload.analysis.frameworks.map((fw) => <span key={fw} className="rounded-md border border-[#35ACBE]/40 bg-[#35ACBE]/15 px-2 py-1 text-[#7DE2DF]">{fw}</span>)}</div>}
         </div>
       );
 
@@ -805,6 +825,7 @@ const PlaceInspectorBody: React.FC<{ place: CityPlace }> = ({ place }) => {
     case 'task':
       return (
         <div className="space-y-3">
+          {difficulty && <div className="rounded-lg border border-[#7DE2DF]/30 bg-[#1A1D2E] p-2.5"><div className="flex items-center justify-between"><span className="font-semibold text-[#7DE2DF]">{difficulty.level}</span><span>{difficulty.score}/100</span></div><ul className="mt-1 list-disc space-y-0.5 pl-4 text-[10px] text-slate-300">{difficulty.reasons.map((reason, i) => <li key={i}>{reason}</li>)}</ul></div>}
           <div>
             <div className="text-[10px] uppercase text-slate-400">Problem Statement</div>
             <p className="mt-1 leading-relaxed text-slate-200">{payload.task.problem_statement}</p>
