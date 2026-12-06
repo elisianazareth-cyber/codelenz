@@ -216,8 +216,10 @@ def _infer_default_command(
 
     if any(path.endswith((".ts", ".tsx", ".js", ".jsx")) for path in test_paths):
         combined_content = "\n".join(f.content for f in test_files)
-        if "vitest" in combined_content:
-            return ["npx", "--no-install", "vitest", "run", "--reporter=json"]
+        if "vitest" in combined_content or (
+            shutil.which("jest") is None and shutil.which("vitest") is not None
+        ):
+            return ["npx", "--no-install", "vitest", "run", "--globals", "--reporter=json"]
         return ["npx", "--no-install", "jest", "--json"]
 
     if any(f.path.lower().endswith(".py") for f in all_files):
@@ -450,6 +452,25 @@ def _terminate_process_tree(proc: subprocess.Popen[str]) -> None:
                 pass
 
 
+def _resolve_npx_no_install_tool(workspace: Path, tool_name: str) -> str | None:
+    """Resolve an npx --no-install JS/TS tool locally in workspace or on PATH."""
+    candidates = [
+        workspace / "node_modules" / ".bin" / tool_name,
+        workspace / "node_modules" / ".bin" / f"{tool_name}.cmd",
+    ]
+    for candidate in candidates:
+        if candidate.is_file():
+            return str(candidate)
+    return shutil.which(tool_name)
+
+
+def _is_vitest_json_command(command: list[str]) -> bool:
+    """Return True when command invokes Vitest with JSON reporting enabled."""
+    has_vitest = any(Path(tok).stem.lower() == "vitest" for tok in command)
+    has_json = any(tok == "--reporter=json" or tok.startswith("--reporter=json") for tok in command)
+    return has_vitest and has_json
+
+
 def _run_in_subprocess(
     workspace: Path,
     command: list[str],
@@ -469,13 +490,13 @@ def _run_in_subprocess(
         )
 
     executable = command[0]
+    resolved_cmd: list[str] | None = None
     if executable == "npx" and "--no-install" in command:
         idx = command.index("--no-install")
         if idx + 1 < len(command):
             tool_name = command[idx + 1]
-            local_bin = workspace / "node_modules" / ".bin" / tool_name
-            local_cmd = workspace / "node_modules" / ".bin" / f"{tool_name}.cmd"
-            if not local_bin.is_file() and not local_cmd.is_file() and not shutil.which(tool_name):
+            resolved_tool = _resolve_npx_no_install_tool(workspace, tool_name)
+            if not resolved_tool:
                 elapsed_ms = max(1, int((time.perf_counter() - start) * 1000))
                 msg = f"Executable not found in sandbox environment: {tool_name}"
                 return SandboxExecutionOutput(
@@ -486,23 +507,26 @@ def _run_in_subprocess(
                     timed_out=False,
                     errors=[msg],
                 )
+            # Invoke the resolved binary directly so npx does not hang or probe npm in sanitized env.
+            resolved_cmd = [resolved_tool, *command[idx + 2 :]]
 
-    if not Path(executable).is_file():
-        resolved = shutil.which(executable)
-        if not resolved:
-            elapsed_ms = max(1, int((time.perf_counter() - start) * 1000))
-            msg = f"Executable not found in sandbox environment: {executable}"
-            return SandboxExecutionOutput(
-                exit_code=127,
-                stdout="",
-                stderr=msg,
-                runtime_ms=elapsed_ms,
-                timed_out=False,
-                errors=[msg],
-            )
-        resolved_cmd = [resolved, *command[1:]]
-    else:
-        resolved_cmd = list(command)
+    if resolved_cmd is None:
+        if not Path(executable).is_file():
+            resolved = shutil.which(executable)
+            if not resolved:
+                elapsed_ms = max(1, int((time.perf_counter() - start) * 1000))
+                msg = f"Executable not found in sandbox environment: {executable}"
+                return SandboxExecutionOutput(
+                    exit_code=127,
+                    stdout="",
+                    stderr=msg,
+                    runtime_ms=elapsed_ms,
+                    timed_out=False,
+                    errors=[msg],
+                )
+            resolved_cmd = [resolved, *command[1:]]
+        else:
+            resolved_cmd = list(command)
 
     if "pytest" in resolved_cmd and "no:cacheprovider" not in resolved_cmd:
         resolved_cmd = [*resolved_cmd, "-p", "no:cacheprovider"]
@@ -511,6 +535,13 @@ def _run_in_subprocess(
         prefix="codelenz_sbx_env_",
         ignore_cleanup_errors=True,
     ) as env_tmp:
+        vitest_report_path: Path | None = None
+        if _is_vitest_json_command(resolved_cmd) and not any(
+            tok == "--outputFile" or tok.startswith("--outputFile=") for tok in resolved_cmd
+        ):
+            vitest_report_path = Path(env_tmp) / "vitest-report.json"
+            resolved_cmd = [*resolved_cmd, f"--outputFile={vitest_report_path}"]
+
         safe_env = _build_sanitized_env(env_tmp)
         popen_kwargs: dict[str, object] = {
             "cwd": str(workspace),
@@ -545,6 +576,13 @@ def _run_in_subprocess(
 
         try:
             stdout_text, stderr_text = proc.communicate(timeout=timeout_seconds)
+            if vitest_report_path is not None and vitest_report_path.is_file():
+                try:
+                    report_json = vitest_report_path.read_text(encoding="utf-8", errors="replace").strip()
+                    if report_json:
+                        stdout_text = report_json
+                except OSError:
+                    pass
             elapsed_ms = max(1, int((time.perf_counter() - start) * 1000))
             stdout_bounded, _ = _truncate_output(stdout_text, "stdout")
             stderr_bounded, _ = _truncate_output(stderr_text, "stderr")

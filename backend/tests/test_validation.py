@@ -486,6 +486,115 @@ def test_validate_missing_framework_and_mock_fallback(monkeypatch: pytest.Monkey
     assert mock_res.passed is True
 
 
+def test_validate_jest_falls_back_to_vitest_when_jest_missing(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Verify Jest suites fall back to Vitest when Jest is unavailable."""
+    monkeypatch.setenv("SANDBOX_USE_DOCKER", "false")
+    monkeypatch.delenv("CODELENZ_USE_MOCK_VALIDATION", raising=False)
+
+    calls: list[list[str]] = []
+
+    def fake_run_in_sandbox(**kwargs):
+        cmd = list(kwargs.get("command") or [])
+        calls.append(cmd)
+        if "jest" in cmd:
+            return sandbox_mod.SandboxExecutionOutput(
+                exit_code=127,
+                stdout="",
+                stderr="Executable not found in sandbox environment: jest",
+                runtime_ms=10,
+                timed_out=False,
+                errors=["Executable not found in sandbox environment: jest"],
+            )
+        return sandbox_mod.SandboxExecutionOutput(
+            exit_code=0,
+            stdout=json.dumps(
+                {
+                    "numTotalTests": 2,
+                    "numPassedTests": 2,
+                    "numFailedTests": 0,
+                    "success": True,
+                    "testResults": [],
+                }
+            ),
+            stderr="",
+            runtime_ms=80,
+            timed_out=False,
+        )
+
+    monkeypatch.setattr("backend.modules.validation.validator.run_in_sandbox", fake_run_in_sandbox)
+
+    sol = Solution(
+        task_id="ts-fallback-001",
+        language="TypeScript",
+        files=[CodeFile(path="sum.ts", content="export const add = (a: number, b: number) => a + b;\n")],
+    )
+    suite = TaskTestSuite(
+        task_id="ts-fallback-001",
+        framework="jest",
+        files=[CodeFile(path="sum.test.ts", content="describe('add', () => { it('ok', () => {}); });\n")],
+    )
+
+    res = validate(sol, suite)
+    assert res.passed is True
+    assert res.tests_total == 2
+    assert res.tests_passed == 2
+    assert len(calls) == 2
+    assert "jest" in calls[0]
+    assert "vitest" in calls[1]
+    assert "--globals" in calls[1]
+
+
+def test_validate_real_typescript_vitest_execution(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Verify real TypeScript Jest-style tests execute via Vitest when installed."""
+    import shutil
+
+    if shutil.which("vitest") is None:
+        pytest.skip("vitest executable not installed on PATH")
+
+    monkeypatch.setenv("SANDBOX_USE_DOCKER", "false")
+    monkeypatch.delenv("CODELENZ_USE_MOCK_VALIDATION", raising=False)
+
+    passing_sol = Solution(
+        task_id="ts-real-pass",
+        language="TypeScript",
+        files=[CodeFile(path="math_ops.ts", content="export const add = (a: number, b: number): number => a + b;\n")],
+    )
+    tests = TaskTestSuite(
+        task_id="ts-real-pass",
+        framework="jest",
+        files=[
+            CodeFile(
+                path="math_ops.test.ts",
+                content=(
+                    "import { add } from './math_ops';\n"
+                    "describe('add', () => {\n"
+                    "  it('handles zero', () => { expect(add(3, 0)).toBe(3); });\n"
+                    "  it('adds positives', () => { expect(add(2, 3)).toBe(5); });\n"
+                    "});\n"
+                ),
+            )
+        ],
+    )
+    pass_res = validate(passing_sol, tests)
+    assert pass_res.passed is True
+    assert pass_res.tests_total == 2
+    assert pass_res.tests_passed == 2
+    assert pass_res.errors == []
+
+    failing_sol = Solution(
+        task_id="ts-real-pass",
+        language="TypeScript",
+        files=[CodeFile(path="math_ops.ts", content="export const add = (a: number, b: number): number => a - b;\n")],
+    )
+    fail_res = validate(failing_sol, tests)
+    assert fail_res.passed is False
+    assert fail_res.tests_total == 2
+    assert fail_res.tests_passed == 1
+    assert len(fail_res.errors) >= 1
+
+
 def test_report_scoring_and_diversity_formula() -> None:
     """Verify reliability_score reflects task pass percentage and diversity_score is deterministic."""
     diverse_results = [
