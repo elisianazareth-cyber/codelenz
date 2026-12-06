@@ -98,6 +98,17 @@ class RepoAnalysis(BaseModel):
 
 
 DifficultyLevel = Literal["easy", "medium", "hard"]
+ExperienceLevel = Literal["beginner", "intermediate", "advanced"]
+TaskPriority = Literal["high", "medium", "low"]
+TaskCategory = Literal[
+    "feature",
+    "bug_fix",
+    "refactoring",
+    "security",
+    "testing",
+    "documentation",
+    "performance",
+]
 
 
 class Task(BaseModel):
@@ -110,6 +121,11 @@ class Task(BaseModel):
     acceptance_criteria: list[str] = Field(default_factory=list)
     difficulty: DifficultyLevel
     language: str
+    priority: TaskPriority = "medium"
+    estimated_time_minutes: int = Field(default=60, ge=1)
+    learning_objectives: list[str] = Field(default_factory=list)
+    dependencies: list[str] = Field(default_factory=list)
+    category: TaskCategory = "feature"
 
     model_config = ConfigDict(
         json_schema_extra={
@@ -268,6 +284,7 @@ class PipelineRunStatus(BaseModel):
 
     run_id: str
     repo_url: str
+    experience_level: ExperienceLevel = "intermediate"
     status: StageStatus = "pending"
     stages: list[StageState] = Field(default_factory=list)
     analysis: RepoAnalysis | None = None
@@ -288,6 +305,7 @@ class AnalyzeRequest(BaseModel):
 class GenerateTasksRequest(BaseModel):
     analysis: RepoAnalysis
     n: int = Field(default=3, ge=1, le=20)
+    experience_level: ExperienceLevel = "intermediate"
 
 
 class SolutionRequest(BaseModel):
@@ -306,3 +324,4 @@ class ValidateRequest(BaseModel):
 class PipelineRunRequest(BaseModel):
     repo_url: str = Field(..., json_schema_extra={"example": "https://github.com/tiangolo/fastapi"})
     num_tasks: int = Field(default=3, ge=1, le=10)
+    experience_level: ExperienceLevel = "intermediate"

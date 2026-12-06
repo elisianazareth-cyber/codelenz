@@ -12,7 +12,7 @@ from backend.modules.repo_analyzer import analyze_repo
 from backend.modules.solution_test_gen import generate_solution, generate_tests
 from backend.modules.task_generator import generate_tasks
 from backend.modules.validation import build_report, validate
-from backend.shared.schemas import PipelineRunStatus, Report, StageState
+from backend.shared.schemas import ExperienceLevel, PipelineRunStatus, Report, StageState
 
 T = TypeVar("T")
 
@@ -46,7 +46,11 @@ class PipelineOrchestrator:
         self._latest_run_id: str | None = None
         self._latest_report: Report | None = None
 
-    def create_run(self, repo_url: str) -> PipelineRunStatus:
+    def create_run(
+        self,
+        repo_url: str,
+        experience_level: ExperienceLevel = "intermediate",
+    ) -> PipelineRunStatus:
         """Initialize a new pipeline run with all 5 stages set to pending."""
         run_id = uuid.uuid4().hex[:12]
         stages = [
@@ -56,6 +60,7 @@ class PipelineOrchestrator:
         run = PipelineRunStatus(
             run_id=run_id,
             repo_url=repo_url,
+            experience_level=experience_level,
             status="pending",
             stages=stages,
         )
@@ -68,12 +73,18 @@ class PipelineOrchestrator:
         repo_url: str,
         num_tasks: int = 3,
         stage_delay_sec: float | None = None,
+        experience_level: ExperienceLevel = "intermediate",
     ) -> PipelineRunStatus:
         """Spawn the pipeline asynchronously and return the initial run status."""
-        run = self.create_run(repo_url)
+        run = self.create_run(repo_url, experience_level=experience_level)
         delay = _default_stage_delay() if stage_delay_sec is None else stage_delay_sec
         bg_task = asyncio.create_task(
-            self.execute_run(run.run_id, num_tasks=num_tasks, stage_delay_sec=delay)
+            self.execute_run(
+                run.run_id,
+                num_tasks=num_tasks,
+                stage_delay_sec=delay,
+                experience_level=experience_level,
+            )
         )
         self._tasks[run.run_id] = bg_task
         return run.model_copy(deep=True)
@@ -83,10 +94,12 @@ class PipelineOrchestrator:
         run_id: str,
         num_tasks: int = 3,
         stage_delay_sec: float = 0.0,
+        experience_level: ExperienceLevel | None = None,
     ) -> PipelineRunStatus:
         """Execute all 5 pipeline stages sequentially inside async worker threads."""
         run = self._runs[run_id]
         run.status = "running"
+        level: ExperienceLevel = experience_level or run.experience_level
 
         async def run_stage(index: int, fn: Callable[[], T]) -> T:
             stage = run.stages[index]
@@ -112,7 +125,12 @@ class PipelineOrchestrator:
             run.analysis = analysis
 
             # Stage 2: Task Generation
-            tasks = await run_stage(1, lambda: generate_tasks(analysis, num_tasks))
+            tasks = await run_stage(
+                1,
+                lambda: generate_tasks(
+                    analysis, num_tasks, experience_level=level
+                ),
+            )
             run.tasks = tasks
 
             # Stage 3: Solution Generation

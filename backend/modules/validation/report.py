@@ -12,22 +12,54 @@ from __future__ import annotations
 import os
 from statistics import mean, pstdev
 
+from backend.modules.validation.validator import classify_error
 from backend.shared.mocks import load_mock_json
 from backend.shared.schemas import Report, ValidationResult
 
 
 def _error_signature(errors: list[str]) -> str:
-    """Normalize a task's error list into a coarse diagnostic category."""
+    """Normalize a task's error list into a canonical diagnostic category."""
     if not errors:
         return "none"
-    first = errors[0].strip().lower()
-    if "timeout" in first:
-        return "timeout"
-    if "missing test framework" in first or "unsupported test framework" in first:
-        return "missing_framework"
-    if ":" in first:
-        return first.split(":", 1)[0].strip()
-    return first[:48]
+    return classify_error(errors[0])
+
+
+def compute_runtime_analytics(results: list[ValidationResult]) -> dict[str, int | float | str | None]:
+    """Compute total, average, min, max runtime (ms) and slowest task_id."""
+    if not results:
+        return {
+            "total_ms": 0,
+            "avg_ms": 0.0,
+            "min_ms": 0,
+            "max_ms": 0,
+            "slowest_task_id": None,
+        }
+    runtimes = [r.runtime_ms for r in results]
+    slowest = max(results, key=lambda r: r.runtime_ms)
+    return {
+        "total_ms": sum(runtimes),
+        "avg_ms": round(float(mean(runtimes)), 1),
+        "min_ms": min(runtimes),
+        "max_ms": max(runtimes),
+        "slowest_task_id": slowest.task_id,
+    }
+
+
+def compute_failure_breakdown(results: list[ValidationResult]) -> dict[str, int]:
+    """Group failing ValidationResult records by primary classified error category."""
+    raw_counts: dict[str, int] = {}
+    for result in results:
+        is_passing = (
+            result.passed
+            and result.tests_passed == result.tests_total
+            and (result.tests_total > 0 or not result.errors)
+        )
+        if is_passing:
+            continue
+        category = classify_error(result.errors[0]) if result.errors else "unknown"
+        raw_counts[category] = raw_counts.get(category, 0) + 1
+
+    return dict(sorted(raw_counts.items(), key=lambda item: (-item[1], item[0])))
 
 
 def _normalized_spread(values: list[int | float]) -> float:
@@ -99,17 +131,29 @@ def build_report(results: list[ValidationResult]) -> Report:
         for r in results
         if r.passed and r.tests_passed == r.tests_total and (r.tests_total > 0 or not r.errors)
     )
+    failed_tasks = total_tasks - passed_tasks
     total_tests = sum(r.tests_total for r in results)
     passed_tests = sum(r.tests_passed for r in results)
-    total_runtime_ms = sum(r.runtime_ms for r in results)
 
     reliability = round((passed_tasks / total_tasks) * 100.0, 1)
     diversity = compute_diversity_score(results)
+    runtime_stats = compute_runtime_analytics(results)
+    failure_breakdown = compute_failure_breakdown(results)
 
-    summary = (
+    summary_parts = [
         f"{passed_tasks} of {total_tasks} generated tasks passed full sandbox validation "
-        f"({passed_tests}/{total_tests} unit tests passing in {total_runtime_ms}ms)."
-    )
+        f"({passed_tests}/{total_tests} unit tests passing).",
+        f"Runtime: total {runtime_stats['total_ms']}ms, avg {runtime_stats['avg_ms']:.1f}ms, "
+        f"min {runtime_stats['min_ms']}ms, max {runtime_stats['max_ms']}ms "
+        f"(slowest: {runtime_stats['slowest_task_id']}).",
+    ]
+    if failed_tasks > 0 and failure_breakdown:
+        breakdown_text = ", ".join(
+            f"{category}: {count}" for category, count in failure_breakdown.items()
+        )
+        summary_parts.append(f"Failures: {failed_tasks} ({breakdown_text}).")
+
+    summary = " ".join(summary_parts)
 
     return Report(
         summary=summary,

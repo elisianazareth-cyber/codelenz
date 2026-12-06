@@ -1,6 +1,18 @@
 import React, { useState } from 'react';
-import { CheckSquare, Code2, ListChecks } from 'lucide-react';
-import type { DifficultyLevel, Task } from '../types/api';
+import {
+  BookOpen,
+  CheckSquare,
+  Clock,
+  Code2,
+  GitMerge,
+  ListChecks,
+} from 'lucide-react';
+import type {
+  DifficultyLevel,
+  Task,
+  TaskCategory,
+  TaskPriority,
+} from '../types/api';
 import { StatusBadge } from '../components/StatusBadge';
 
 interface TasksPageProps {
@@ -10,8 +22,26 @@ interface TasksPageProps {
 
 const FILTERS: Array<'all' | DifficultyLevel> = ['all', 'easy', 'medium', 'hard'];
 
+const CATEGORY_LABELS: Record<TaskCategory, string> = {
+  feature: 'Feature',
+  bug_fix: 'Bug Fix',
+  refactoring: 'Refactoring',
+  security: 'Security',
+  testing: 'Testing',
+  documentation: 'Documentation',
+  performance: 'Performance',
+};
+
+const PRIORITY_STYLES: Record<TaskPriority, string> = {
+  high: 'border-rose-500/50 bg-rose-500/15 text-rose-700 dark:border-rose-400/60 dark:text-rose-300',
+  medium:
+    'border-amber-500/50 bg-amber-500/15 text-amber-800 dark:border-amber-400/60 dark:text-amber-300',
+  low: 'border-[#35ACBE]/50 bg-[#7DE2DF]/15 text-[#0E5E6F] dark:border-[#7DE2DF]/50 dark:text-[#7DE2DF]',
+};
+
 export const TasksPage: React.FC<TasksPageProps> = ({ tasks, onInspectTask }) => {
   const [filter, setFilter] = useState<'all' | DifficultyLevel>('all');
+  const [categoryFilter, setCategoryFilter] = useState<'all' | TaskCategory>('all');
 
   if (tasks.length === 0) {
     return (
@@ -27,8 +57,12 @@ export const TasksPage: React.FC<TasksPageProps> = ({ tasks, onInspectTask }) =>
     );
   }
 
-  const visibleTasks =
-    filter === 'all' ? tasks : tasks.filter((t) => t.difficulty === filter);
+  const availableCategories = Array.from(new Set(tasks.map((t) => t.category)));
+  const visibleTasks = tasks.filter((t) => {
+    const matchesDiff = filter === 'all' || t.difficulty === filter;
+    const matchesCat = categoryFilter === 'all' || t.category === categoryFilter;
+    return matchesDiff && matchesCat;
+  });
 
   return (
     <div className="space-y-6">
@@ -42,21 +76,39 @@ export const TasksPage: React.FC<TasksPageProps> = ({ tasks, onInspectTask }) =>
           </p>
         </div>
 
-        <div className="cl-card flex items-center gap-1.5 rounded-lg p-1 font-mono text-xs">
-          {FILTERS.map((level) => (
-            <button
-              key={level}
-              type="button"
-              onClick={() => setFilter(level)}
-              className={`rounded-md px-3 py-1 uppercase transition ${
-                filter === level
-                  ? 'glow-btn font-semibold'
-                  : 'text-[var(--cl-text-muted)] hover:text-[var(--cl-text)]'
-              }`}
+        <div className="flex flex-wrap items-center gap-2">
+          {availableCategories.length > 1 && (
+            <select
+              aria-label="Filter by task category"
+              value={categoryFilter}
+              onChange={(e) => setCategoryFilter(e.target.value as 'all' | TaskCategory)}
+              className="cl-card rounded-lg px-3 py-1.5 font-mono text-xs text-[var(--cl-text)]"
             >
-              {level}
-            </button>
-          ))}
+              <option value="all">All Categories</option>
+              {availableCategories.map((cat) => (
+                <option key={cat} value={cat}>
+                  {CATEGORY_LABELS[cat] ?? cat}
+                </option>
+              ))}
+            </select>
+          )}
+
+          <div className="cl-card flex items-center gap-1.5 rounded-lg p-1 font-mono text-xs">
+            {FILTERS.map((level) => (
+              <button
+                key={level}
+                type="button"
+                onClick={() => setFilter(level)}
+                className={`rounded-md px-3 py-1 uppercase transition ${
+                  filter === level
+                    ? 'glow-btn font-semibold'
+                    : 'text-[var(--cl-text-muted)] hover:text-[var(--cl-text)]'
+                }`}
+              >
+                {level}
+              </button>
+            ))}
+          </div>
         </div>
       </div>
 
@@ -69,12 +121,27 @@ export const TasksPage: React.FC<TasksPageProps> = ({ tasks, onInspectTask }) =>
             <div>
               <div className="flex items-center justify-between gap-2">
                 <span className="font-mono text-xs text-[var(--cl-text-muted)]">{task.id}</span>
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center justify-end gap-1.5">
                   <span className="rounded border border-[var(--cl-border)] bg-[var(--cl-surface-soft)] px-2 py-0.5 font-mono text-[11px] text-[var(--cl-text)]">
                     {task.language}
                   </span>
                   <StatusBadge status={task.difficulty} />
                 </div>
+              </div>
+
+              <div className="mt-2.5 flex flex-wrap items-center gap-1.5 font-mono text-[11px]">
+                <span className="rounded-md border border-[var(--cl-border)] bg-[var(--cl-surface-soft)] px-2 py-0.5 text-[var(--cl-accent)]">
+                  {CATEGORY_LABELS[task.category] ?? task.category}
+                </span>
+                <span
+                  className={`rounded-md border px-2 py-0.5 uppercase ${PRIORITY_STYLES[task.priority]}`}
+                >
+                  {task.priority} priority
+                </span>
+                <span className="inline-flex items-center gap-1 rounded-md border border-[var(--cl-border)] bg-[var(--cl-surface-soft)] px-2 py-0.5 text-[var(--cl-text-secondary)]">
+                  <Clock className="h-3 w-3 text-[var(--cl-accent-pink)]" />
+                  <span>{task.estimated_time_minutes} min</span>
+                </span>
               </div>
 
               <h2 className="mt-3 font-mono text-base font-semibold text-[var(--cl-text)]">
@@ -111,6 +178,41 @@ export const TasksPage: React.FC<TasksPageProps> = ({ tasks, onInspectTask }) =>
                   ))}
                 </ul>
               </div>
+
+              {task.learning_objectives.length > 0 && (
+                <div className="mt-4">
+                  <h3 className="font-mono text-[11px] font-semibold uppercase tracking-wider text-[var(--cl-text-muted)]">
+                    Learning Objectives
+                  </h3>
+                  <ul className="mt-1.5 space-y-1 text-xs text-[var(--cl-text-secondary)]">
+                    {task.learning_objectives.map((obj, idx) => (
+                      <li key={idx} className="flex items-start gap-2">
+                        <BookOpen className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[var(--cl-accent-pink)]" />
+                        <span>{obj}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+
+              {task.dependencies.length > 0 && (
+                <div className="mt-4">
+                  <h3 className="font-mono text-[11px] font-semibold uppercase tracking-wider text-[var(--cl-text-muted)]">
+                    Prerequisites
+                  </h3>
+                  <div className="mt-1.5 flex flex-wrap gap-1.5">
+                    {task.dependencies.map((dep) => (
+                      <span
+                        key={dep}
+                        className="inline-flex items-center gap-1 rounded border border-[var(--cl-border)] bg-[var(--cl-surface-soft)] px-2 py-0.5 font-mono text-[11px] text-[var(--cl-text)]"
+                      >
+                        <GitMerge className="h-3 w-3 text-[var(--cl-accent)]" />
+                        <span>{dep}</span>
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              )}
             </div>
 
             <button

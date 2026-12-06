@@ -68,7 +68,11 @@ async def api_generate_tasks(
 ) -> list[Task]:
     """Stage 2: Generate coding tasks from a RepoAnalysis."""
     if isinstance(payload, GenerateTasksRequest):
-        return generate_tasks(payload.analysis, payload.n)
+        return generate_tasks(
+            payload.analysis,
+            payload.n,
+            experience_level=payload.experience_level,
+        )
     return generate_tasks(payload, n=3)
 
 
@@ -119,6 +123,7 @@ async def api_run_pipeline(payload: PipelineRunRequest) -> PipelineRunStatus:
     return await orchestrator.start_pipeline(
         repo_url=payload.repo_url,
         num_tasks=payload.num_tasks,
+        experience_level=payload.experience_level,
     )
 
 

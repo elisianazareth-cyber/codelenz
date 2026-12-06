@@ -17,7 +17,7 @@ import { PipelinePage } from './pages/PipelinePage';
 import { ReportPage } from './pages/ReportPage';
 import { TasksPage } from './pages/TasksPage';
 import { HistoryPage, RepositoriesPage, ReportsPage, SettingsPage } from './pages/WorkspacePages';
-import type { PipelineRunStatus, Report, Task } from './types/api';
+import type { ExperienceLevel, PipelineRunStatus, Report, Task } from './types/api';
 import type { RoadmapItem } from './types/insights';
 import type { RepositoryTab } from './types/repository';
 import { loadLatestRunFromStorage, loadRunHistoryFromStorage, saveRunToStorage } from './utils/runStorage';
@@ -280,13 +280,17 @@ export const App: React.FC = () => {
     return () => window.clearInterval(timer);
   }, [run?.run_id, run?.status]);
 
-  const handleStartAnalysis = async (url: string, numTasks = 6) => {
+  const handleStartAnalysis = async (
+    url: string,
+    numTasks = 6,
+    experienceLevel: ExperienceLevel = 'intermediate'
+  ) => {
     setIsSubmitting(true);
     setError(null);
     setRepoUrl(url);
     previousRepoRun.current = loadRunHistoryFromStorage().find((item) => normalizeRepoKey(item.repo_url) === normalizeRepoKey(url)) ?? null;
     try {
-      const initialRun = await runPipeline(url, numTasks);
+      const initialRun = await runPipeline(url, numTasks, experienceLevel);
       setHydratedRunId(null);
       setRun(mergeReanalysisRun(initialRun, previousRepoRun.current));
       setSelectedTaskId(null);
