@@ -226,3 +226,7 @@
 .map-level-enter {
   animation: mapLevelEnter 260ms ease-out both;
 }
+
+@media (prefers-reduced-motion: reduce) {
+  .map-level-enter { animation-duration: 1ms; }
+}

@@ -110,8 +110,8 @@ export const App: React.FC = () => {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const previousRepoRun = useRef<PipelineRunStatus | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [worldOpen, setWorldOpen] = useState(false);
-  const [worldTargetRepoUrl, setWorldTargetRepoUrl] = useState<string | null>(null);
+  const [worldOpen, setWorldOpen] = useState(() => new URLSearchParams(window.location.search).get('world') === '1');
+  const [worldTargetRepoUrl, setWorldTargetRepoUrl] = useState<string | null>(() => { const place = new URLSearchParams(window.location.search).get('place'); return place ? `https://github.com/${place}` : null; });
   const [worldQuality, setWorldQuality] = useState<'high' | 'low'>('high');
 
   const ownerKey = getWorldOwnerKey(user?.email || user?.name);
@@ -170,6 +170,13 @@ export const App: React.FC = () => {
     window.addEventListener('popstate', onPopState);
     return () => window.removeEventListener('popstate', onPopState);
   }, []);
+
+  useEffect(() => {
+    if (worldOpen) return;
+    const url = new URL(window.location.href);
+    ['world', 'level', 'address', 'place'].forEach((key) => url.searchParams.delete(key));
+    window.history.replaceState(window.history.state, '', url);
+  }, [worldOpen]);
 
   const navigatePath = (nextPath: string) => {
     if (window.location.pathname !== nextPath) {

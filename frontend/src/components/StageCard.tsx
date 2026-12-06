@@ -23,12 +23,13 @@ export const StageCard: React.FC<StageCardProps> = ({ index, stage, description 
     >
       <div>
         <div className="mb-3 flex items-center justify-between gap-2">
-          <span className="inline-flex h-7 w-7 items-center justify-center rounded-md border font-mono text-xs font-bold" style={{ borderColor: stateStyle.borderColor, backgroundColor: isActive ? color : isDone ? `${color}26` : 'transparent', color: isActive ? STAGE_TEXT_COLOR : color }}>
-            0{index + 1}
+          <span className="relative inline-flex h-7 w-7 items-center justify-center rounded-md border font-mono text-xs font-bold" style={{ borderColor: stateStyle.borderColor, backgroundColor: isActive ? color : isDone ? `${color}26` : 'transparent', color: isActive ? STAGE_TEXT_COLOR : isDone ? color : 'var(--cl-text-muted)' }}>
+            {isDone ? '✓' : `0${index + 1}`}
+            {stage.status === 'pending' && <i className="absolute -bottom-0.5 -right-0.5 h-2 w-2 rounded-full border border-[var(--cl-surface)]" style={{ backgroundColor: color }} />}
           </span>
           <StatusBadge status={stage.status} />
         </div>
-        <h3 className="font-mono text-sm font-semibold" style={{ color: isActive ? STAGE_TEXT_COLOR : color }}>{stage.label}</h3>
+        <h3 className="font-mono text-sm font-semibold" style={{ color: isActive ? STAGE_TEXT_COLOR : stage.status === 'pending' ? 'var(--cl-text-muted)' : color }}>{stage.label}</h3>
         <p className="mt-1.5 text-xs leading-relaxed text-[var(--cl-text-secondary)]">{description}</p>
       </div>
 

@@ -39,6 +39,7 @@ import { loadCitySnapshot } from '../../utils/cityPersistence';
 import { normalizeRepoKey } from '../../utils/worldStorage';
 import { explainInsightPath } from '../../api/insights';
 import type { CodeExplanation, DifficultyResult, InsightEnvelope } from '../../types/insights';
+import { stageColor } from '../../utils/stageColors';
 
 interface CityViewProps {
   run: PipelineRunStatus | null;
@@ -350,6 +351,8 @@ export const CityView: React.FC<CityViewProps> = ({
 
   const isFinished = run?.status === 'done' || run?.status === 'failed';
   const showGameLoaderOverlay = !enteredCity;
+  const activeStage = run?.stages.find((stage) => stage.status === 'running') ?? run?.stages.find((stage) => stage.status === 'failed') ?? run?.stages.find((stage) => stage.status === 'pending') ?? [...(run?.stages ?? [])].reverse().find((stage) => stage.status === 'done');
+  const activeStageColor = stageColor(activeStage?.name ?? 'analysis');
 
   return (
     <div className="relative h-[calc(100vh-5.5rem)] min-h-[540px] w-full overflow-hidden rounded-2xl border border-[#35ACBE]/30 bg-[#1A1D2E] text-[#F9FAFB] shadow-2xl">
@@ -433,11 +436,11 @@ export const CityView: React.FC<CityViewProps> = ({
       {showGameLoaderOverlay && (
         <div className="pointer-events-none absolute inset-x-0 bottom-0 z-20 flex flex-col justify-end bg-gradient-to-t from-[#1A1D2E] via-[#1A1D2E]/75 to-transparent pt-20">
           <div className="pointer-events-auto mx-auto w-full max-w-3xl px-6 pb-5 text-center">
-            <div className="font-mono text-xs uppercase tracking-[0.2em] text-[#7DE2DF]">
+            <div className="font-mono text-xs uppercase tracking-[0.2em]" style={{ color: activeStageColor }}>
               {builtCity.repoName} · {builtCity.classification}
             </div>
 
-            <h1 className="mt-1.5 font-sans text-2xl font-bold tracking-tight text-[#F9FAFB] sm:text-4xl">
+            <h1 className="mt-1.5 font-sans text-2xl font-bold tracking-tight sm:text-4xl" style={{ color: activeStageColor }}>
               {loaderStatus.headline}
             </h1>
 
@@ -480,17 +483,14 @@ export const CityView: React.FC<CityViewProps> = ({
             </div>
 
             <div className="mt-4 flex items-center justify-between font-mono text-xs text-slate-300">
-              <span>Stage progress</span>
-              <span className="font-bold text-[#7DE2DF]">{loaderStatus.stagePct}%</span>
+              <span style={{ color: activeStageColor }}>{activeStage?.label ?? 'Stage progress'}</span>
+              <span className="font-bold" style={{ color: activeStageColor }}>{loaderStatus.stagePct}%</span>
             </div>
           </div>
 
           {/* Thin progress bar pinned at bottom edge */}
-          <div className="h-1.5 w-full bg-slate-800/90">
-            <div
-              className="h-full bg-gradient-to-r from-[#35ACBE] via-[#7DE2DF] to-[#4ade80] transition-all duration-300"
-              style={{ width: `${loaderStatus.stagePct}%` }}
-            />
+          <div className="flex h-1.5 w-full gap-px bg-slate-800/90">
+            {(run?.stages ?? []).map((stage) => <div key={stage.name} className="h-full flex-1 bg-slate-700/80"><div className="h-full transition-all duration-300" style={{ width: stage.status === 'done' ? '100%' : stage.status === 'running' ? '55%' : '0%', backgroundColor: stageColor(stage.name) }} /></div>)}
           </div>
         </div>
       )}
@@ -509,7 +509,8 @@ export const CityView: React.FC<CityViewProps> = ({
                     [dist.center[0], 0.5, dist.center[1]]
                   )
                 }
-                className="rounded-lg border border-slate-700/80 bg-slate-900/70 px-2.5 py-1 font-mono text-[11px] text-slate-200 transition hover:border-[#7DE2DF]"
+                className="rounded-lg border bg-slate-900/70 px-2.5 py-1 font-mono text-[11px] text-slate-200 transition"
+                style={{ borderColor: dist.accent }}
               >
                 <span className="mr-1.5 inline-block h-2 w-2 rounded-full" style={{ backgroundColor: dist.accent }} />
                 {formatDistrictCountText(dist)}
@@ -563,7 +564,7 @@ export const CityView: React.FC<CityViewProps> = ({
               {selectedPlace ? (
                 <>
                   <div className="font-mono text-[10px] font-bold uppercase tracking-wider text-[#7DE2DF]">
-                    District {selectedPlace.stageNumber} · {selectedPlace.status}
+                    <span style={{ color: stageColor(selectedPlace.stage) }}>District {selectedPlace.stageNumber} · {selectedPlace.stage}</span><span> · {selectedPlace.status}</span>
                   </div>
                   <h3 className="truncate text-sm font-bold text-[#F9FAFB]">
                     {selectedPlace.title}
@@ -672,7 +673,7 @@ const PlaceInspectorBody: React.FC<{ place: CityPlace; difficulty?: DifficultyRe
               <span>Not Constructed</span>
             </div>
             <div className="text-slate-300">
-              Stage: <span className="font-semibold text-white">{payload.stageLabel}</span>
+              Stage: <span className="font-semibold" style={{ color: stageColor(place.stage) }}>{payload.stageLabel}</span>
             </div>
             {payload.taskTitle && (
               <div className="text-slate-300">

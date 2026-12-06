@@ -12,6 +12,8 @@ import type {
 } from '../../types/api';
 import { stableCityPlotIndex } from '../../utils/cityPersistence';
 import { STAGE_COLORS } from '../../utils/stageColors';
+import { assignDistrictBuildings, districtBuildingType } from '../../utils/cityBuildings';
+import type { DistrictBuildingType } from '../../utils/cityBuildings';
 
 export type PlaceStage =
   | 'analysis'
@@ -21,23 +23,9 @@ export type PlaceStage =
   | 'validation';
 
 export type PlaceKind =
-  | 'house'
-  | 'park'
-  | 'garden'
-  | 'market'
-  | 'library'
-  | 'museum'
-  | 'office'
-  | 'workshop'
-  | 'tower'
-  | 'observatory'
-  | 'harbour'
-  | 'lighthouse'
-  | 'school'
-  | 'lab'
-  | 'stadium'
-  | 'monument'
-  | 'inspection-hall';
+  | DistrictBuildingType
+  | 'park' | 'garden' | 'market' | 'library' | 'museum' | 'workshop' | 'tower'
+  | 'harbour' | 'lighthouse' | 'school' | 'stadium' | 'monument';
 
 export type PlaceStatus =
   | 'built'
@@ -239,22 +227,7 @@ export interface DistrictSpec {
   rotationY: number;
 }
 
-export const DISTRICT_BUILDING_TYPE: Record<PlaceStage, PlaceKind> = {
-  analysis: 'observatory',
-  tasks: 'house',
-  solutions: 'office',
-  tests: 'lab',
-  validation: 'inspection-hall',
-};
-
-export function districtBuildingType(stage: PlaceStage): PlaceKind {
-  return DISTRICT_BUILDING_TYPE[stage];
-}
-
-export function assignDistrictBuildings<T>(stage: PlaceStage, items: readonly T[]): Array<{ item: T; placeKind: PlaceKind }> {
-  const placeKind = districtBuildingType(stage);
-  return items.map((item) => ({ item, placeKind }));
-}
+export { assignDistrictBuildings, DISTRICT_BUILDING_TYPE, districtBuildingType } from '../../utils/cityBuildings';
 
 export const DISTRICT_SPECS: DistrictSpec[] = [
   {
@@ -877,6 +850,12 @@ export function buildCityFromRun(run: PipelineRunStatus | null, difficultyLevels
         },
       });
     }
+  }
+
+  for (const district of DISTRICT_SPECS) {
+    assignDistrictBuildings(district.stage, places.filter((place) => place.stage === district.stage)).forEach(({ item, placeKind }) => {
+      item.placeKind = placeKind;
+    });
   }
 
   const stageStateByStage: Record<PlaceStage, StageStatus> = {

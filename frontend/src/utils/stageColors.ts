@@ -7,6 +7,14 @@ export const STAGE_COLORS = {
 } as const;
 
 export const STAGE_TEXT_COLOR = '#1A1D2E' as const;
+export const stageColors = STAGE_COLORS;
+export const stageTextColors: Record<StageKey, typeof STAGE_TEXT_COLOR> = {
+  analysis: STAGE_TEXT_COLOR,
+  tasks: STAGE_TEXT_COLOR,
+  solutions: STAGE_TEXT_COLOR,
+  tests: STAGE_TEXT_COLOR,
+  validation: STAGE_TEXT_COLOR,
+};
 export type StageKey = keyof typeof STAGE_COLORS;
 
 export const STAGE_ORDER: StageKey[] = ['analysis', 'tasks', 'solutions', 'tests', 'validation'];

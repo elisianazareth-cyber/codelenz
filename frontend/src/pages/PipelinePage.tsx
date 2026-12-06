@@ -24,6 +24,7 @@ import type {
 } from '../types/api';
 import type { PageId } from '../components/Navbar';
 import { StageCard } from '../components/StageCard';
+import { STAGE_COLORS, STAGE_ORDER } from '../utils/stageColors';
 import { StatusBadge } from '../components/StatusBadge';
 import { GRAPH_PALETTE, SegmentedBar } from '../components/BarCharts';
 import { CityView } from '../components/city/CityView';
@@ -394,17 +395,8 @@ export const PipelinePage: React.FC<PipelinePageProps> = ({
       </div>
 
       {/* Pipeline progress bar */}
-      <div
-        className="h-2 w-full overflow-hidden rounded-full border border-[var(--cl-border)]"
-        style={{ backgroundColor: 'var(--cl-track)' }}
-      >
-        <div
-          className="h-full transition-all duration-300"
-          style={{
-            width: `${progressPct}%`,
-            background: 'linear-gradient(90deg, #1A1D2E 0%, #35ACBE 55%, #7DE2DF 100%)',
-          }}
-        />
+      <div className="flex h-2 w-full gap-1 overflow-hidden rounded-full" role="progressbar" aria-label="Pipeline stage progress" aria-valuenow={progressPct} aria-valuemin={0} aria-valuemax={100}>
+        {stages.map((stage, index) => <div key={stage.name} className="h-full flex-1 overflow-hidden rounded-full" style={{ backgroundColor: 'var(--cl-track)' }}><div className="h-full transition-all duration-300" style={{ width: stage.status === 'done' ? '100%' : stage.status === 'running' ? '55%' : '0%', backgroundColor: STAGE_COLORS[STAGE_ORDER[index] ?? 'analysis'] }} /></div>)}
       </div>
 
       {/* 5-Stage Stepper */}
