@@ -1,14 +1,7 @@
 import React from 'react';
+import { chartScale } from '../utils/chartPalette';
 
-export const GRAPH_PALETTE = [
-  '#FACC15', // Warm Gold
-  '#FB923C', // Bright Orange
-  '#F43F5E', // Coral Red
-  '#EC4899', // Rose Pink
-  '#A855F7', // Orchid Violet
-  '#35ACBE', // Laguna
-  '#7DE2DF', // Cold Blue
-];
+export const GRAPH_PALETTE = chartScale(10);
 
 interface SegmentedBarProps {
   percent: number;
@@ -23,13 +16,13 @@ interface SegmentedBarProps {
  */
 export const SegmentedBar: React.FC<SegmentedBarProps> = ({
   percent,
-  color,
   segments = 10,
   heightClass = 'h-4',
   glow,
 }) => {
   const clamped = Math.max(0, Math.min(100, percent));
   const exactFilled = (clamped / 100) * segments;
+  const segmentColors = chartScale(segments);
 
   return (
     <div
@@ -59,7 +52,7 @@ export const SegmentedBar: React.FC<SegmentedBarProps> = ({
                 className="h-full transition-all duration-700 ease-out"
                 style={{
                   width: `${Math.round(fillFraction * 100)}%`,
-                  backgroundColor: color,
+                  backgroundColor: segmentColors[idx],
                   boxShadow: glow && fillFraction >= 0.5 ? glow : 'none',
                 }}
               />
@@ -152,8 +145,8 @@ export const VerticalTrendBarChart: React.FC<VerticalTrendBarChartProps> = ({
           >
             <polyline
               fill="none"
-              stroke="var(--cl-text)"
-              strokeOpacity="0.45"
+              stroke={GRAPH_PALETTE[9]}
+              strokeOpacity="0.75"
               strokeWidth="2"
               points={polylinePoints}
             />

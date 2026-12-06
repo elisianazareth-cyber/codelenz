@@ -1,0 +1,115 @@
+{
+  "latest": null,
+  "previous": null,
+  "task_difficulty": {
+    "status": "ok",
+    "data": {
+      "tasks": {
+        "task-001": {
+          "level": "Intermediate",
+          "score": 45,
+          "reasons": [
+            "3 related file(s), 443 source lines (+14).",
+            "3 requirement(s) (+9).",
+            "4 acceptance criterion/criteria (+12)."
+          ],
+          "related_files": [
+            "backend/modules/solution_test_gen/llm_client.py",
+            "backend/modules/task_generator/llm_client.py",
+            "frontend/src/api/client.ts"
+          ],
+          "code_lines": 443,
+          "complex_functions": 0
+        },
+        "task-002": {
+          "level": "Intermediate",
+          "score": 49,
+          "reasons": [
+            "5 related file(s), 561 source lines (+18).",
+            "3 requirement(s) (+9).",
+            "4 acceptance criterion/criteria (+12)."
+          ],
+          "related_files": [
+            "backend/modules/solution_test_gen/features/f01_syntax_sanitizer.py",
+            "backend/shared/schemas.py",
+            "backend/shared/mocks/report.json",
+            "backend/shared/mocks/repo_analysis.json",
+            "backend/shared/mocks/solutions.json"
+          ],
+          "code_lines": 561,
+          "complex_functions": 0
+        },
+        "task-003": {
+          "level": "Advanced",
+          "score": 60,
+          "reasons": [
+            "3 related file(s), 443 source lines (+14).",
+            "3 requirement(s) (+9).",
+            "4 acceptance criterion/criteria (+12).",
+            "Touches security-sensitive or concurrent concerns (+15)."
+          ],
+          "related_files": [
+            "backend/modules/solution_test_gen/llm_client.py",
+            "backend/modules/task_generator/llm_client.py",
+            "frontend/src/api/client.ts"
+          ],
+          "code_lines": 443,
+          "complex_functions": 0
+        },
+        "task-004": {
+          "level": "Intermediate",
+          "score": 45,
+          "reasons": [
+            "3 related file(s), 443 source lines (+14).",
+            "3 requirement(s) (+9).",
+            "4 acceptance criterion/criteria (+12)."
+          ],
+          "related_files": [
+            "backend/modules/solution_test_gen/llm_client.py",
+            "backend/modules/task_generator/llm_client.py",
+            "frontend/src/api/client.ts"
+          ],
+          "code_lines": 443,
+          "complex_functions": 0
+        },
+        "task-005": {
+          "level": "Intermediate",
+          "score": 49,
+          "reasons": [
+            "5 related file(s), 561 source lines (+18).",
+            "3 requirement(s) (+9).",
+            "4 acceptance criterion/criteria (+12)."
+          ],
+          "related_files": [
+            "backend/modules/solution_test_gen/features/f01_syntax_sanitizer.py",
+            "backend/shared/schemas.py",
+            "backend/shared/mocks/report.json",
+            "backend/shared/mocks/repo_analysis.json",
+            "backend/shared/mocks/solutions.json"
+          ],
+          "code_lines": 561,
+          "complex_functions": 0
+        },
+        "task-006": {
+          "level": "Advanced",
+          "score": 60,
+          "reasons": [
+            "3 related file(s), 443 source lines (+14).",
+            "3 requirement(s) (+9).",
+            "4 acceptance criterion/criteria (+12).",
+            "Touches security-sensitive or concurrent concerns (+15)."
+          ],
+          "related_files": [
+            "backend/modules/solution_test_gen/llm_client.py",
+            "backend/modules/task_generator/llm_client.py",
+            "frontend/src/api/client.ts"
+          ],
+          "code_lines": 443,
+          "complex_functions": 0
+        }
+      }
+    },
+    "error": null,
+    "generated_at": "2026-12-05T06:09:26.413040Z"
+  }
+}

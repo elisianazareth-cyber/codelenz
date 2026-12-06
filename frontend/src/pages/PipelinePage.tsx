@@ -24,8 +24,13 @@ import type {
 } from '../types/api';
 import type { PageId } from '../components/Navbar';
 import { StageCard } from '../components/StageCard';
+import { STAGE_COLORS, STAGE_ORDER } from '../utils/stageColors';
 import { StatusBadge } from '../components/StatusBadge';
 import { GRAPH_PALETTE, SegmentedBar } from '../components/BarCharts';
+import { CityView } from '../components/city/CityView';
+import { calculateTaskDifficulty } from '../api/insights';
+import type { DifficultyResult } from '../types/insights';
+import { isWebGLSupported } from '../components/city/CityCanvas';
 import {
   CATEGORY_TIERS,
   DEPENDENCY_CATALOG,
@@ -38,7 +43,10 @@ import {
 
 interface PipelinePageProps {
   run: PipelineRunStatus | null;
+  hydratedRunId?: string | null;
   onNavigate: (page: PageId) => void;
+  onOpenWorld?: () => void;
+  onViewInWorld?: (repoUrl: string) => void;
 }
 
 type DockMode = 'languages' | 'frameworks' | 'dependencies';
@@ -182,7 +190,22 @@ function buildTechStackSentence(analysis: RepoAnalysis): string {
   return `Built primarily with ${langClause}${fwClause}.`;
 }
 
-export const PipelinePage: React.FC<PipelinePageProps> = ({ run, onNavigate }) => {
+export const PipelinePage: React.FC<PipelinePageProps> = ({
+  run,
+  hydratedRunId = null,
+  onNavigate,
+  onOpenWorld,
+  onViewInWorld,
+}) => {
+  const [viewMode, setViewMode] = useState<'city' | 'simple'>(() =>
+    isWebGLSupported() ? 'city' : 'simple'
+  );
+  const [webglFallbackNotice, setWebglFallbackNotice] = useState<string | null>(() =>
+    isWebGLSupported()
+      ? null
+      : 'WebGL is unavailable in this browser; displaying Simple view.'
+  );
+
   const stages = run?.stages?.length ? run.stages : DEFAULT_STAGES;
   const doneCount = stages.filter((s) => s.status === 'done').length;
   const progressPct = Math.round((doneCount / stages.length) * 100);
@@ -194,6 +217,21 @@ export const PipelinePage: React.FC<PipelinePageProps> = ({ run, onNavigate }) =
   const [hoveredName, setHoveredName] = useState<string | null>(null);
   const [pinnedLang, setPinnedLang] = useState<string | null>(null);
   const [barsMounted, setBarsMounted] = useState(false);
+  const [difficultyLevels, setDifficultyLevels] = useState<Record<string, DifficultyResult>>({});
+
+  useEffect(() => {
+    if (!run?.repo_url || !run.tasks.length) { setDifficultyLevels({}); return; }
+    let cancelled = false;
+    try {
+      const parsed = new URL(run.repo_url);
+      const [owner, repoName] = parsed.pathname.split('/').filter(Boolean);
+      if (!owner || !repoName) return;
+      void calculateTaskDifficulty(owner, repoName.replace(/\.git$/, ''), run.tasks.map((task) => ({ task_id: task.id, title: task.title, problem_statement: task.problem_statement, requirements: task.requirements, acceptance_criteria: task.acceptance_criteria })))
+        .then((result) => { if (!cancelled && result.data?.tasks) setDifficultyLevels(result.data.tasks); })
+        .catch(() => { /* Existing difficulty colors remain the fallback when source analysis is unavailable. */ });
+    } catch { /* Unsupported repository URL; retain existing colors. */ }
+    return () => { cancelled = true; };
+  }, [run?.run_id, run?.repo_url, run?.tasks.length]);
 
   useEffect(() => {
     setBarsMounted(false);
@@ -285,8 +323,31 @@ export const PipelinePage: React.FC<PipelinePageProps> = ({ run, onNavigate }) =
           Dependencies: analysis?.dependencies ?? [],
         };
 
+  if (viewMode === 'city') {
+    return (
+      <CityView
+        run={run}
+        difficultyLevels={difficultyLevels}
+        hydratedRunId={hydratedRunId}
+        onNavigate={onNavigate}
+        onOpenWorld={onOpenWorld}
+        onViewInWorld={onViewInWorld}
+        onSwitchToSimpleView={(reason) => {
+          if (reason) setWebglFallbackNotice(reason);
+          setViewMode('simple');
+        }}
+      />
+    );
+  }
+
   return (
     <div className="space-y-6">
+      {webglFallbackNotice && (
+        <div className="cl-card flex items-center justify-between gap-3 rounded-xl border-[#fbbf24]/50 px-4 py-2.5 font-mono text-xs text-[#fbbf24]">
+          <span>{webglFallbackNotice}</span>
+        </div>
+      )}
+
       {/* Header summary */}
       <div className="cl-card flex flex-wrap items-center justify-between gap-4 rounded-xl p-5">
         <div>
@@ -304,6 +365,16 @@ export const PipelinePage: React.FC<PipelinePageProps> = ({ run, onNavigate }) =
         </div>
 
         <div className="flex items-center gap-3">
+          <button
+            type="button"
+            onClick={() => {
+              setWebglFallbackNotice(null);
+              setViewMode('city');
+            }}
+            className="rounded-lg border border-[var(--cl-border)] bg-[var(--cl-surface-soft)] px-3 py-2 font-mono text-xs font-semibold text-[var(--cl-text)] transition hover:border-[var(--cl-border-strong)]"
+          >
+            3D City view
+          </button>
           <div className="text-right font-mono text-xs">
             <div className="font-semibold text-[var(--cl-accent-pink)]">{progressPct}% complete</div>
             <div className="text-[var(--cl-text-muted)]">
@@ -324,17 +395,8 @@ export const PipelinePage: React.FC<PipelinePageProps> = ({ run, onNavigate }) =
       </div>
 
       {/* Pipeline progress bar */}
-      <div
-        className="h-2 w-full overflow-hidden rounded-full border border-[var(--cl-border)]"
-        style={{ backgroundColor: 'var(--cl-track)' }}
-      >
-        <div
-          className="h-full transition-all duration-300"
-          style={{
-            width: `${progressPct}%`,
-            background: 'linear-gradient(90deg, #1A1D2E 0%, #35ACBE 55%, #7DE2DF 100%)',
-          }}
-        />
+      <div className="flex h-2 w-full gap-1 overflow-hidden rounded-full" role="progressbar" aria-label="Pipeline stage progress" aria-valuenow={progressPct} aria-valuemin={0} aria-valuemax={100}>
+        {stages.map((stage, index) => <div key={stage.name} className="h-full flex-1 overflow-hidden rounded-full" style={{ backgroundColor: 'var(--cl-track)' }}><div className="h-full transition-all duration-300" style={{ width: stage.status === 'done' ? '100%' : stage.status === 'running' ? '55%' : '0%', backgroundColor: STAGE_COLORS[STAGE_ORDER[index] ?? 'analysis'] }} /></div>)}
       </div>
 
       {/* 5-Stage Stepper */}
