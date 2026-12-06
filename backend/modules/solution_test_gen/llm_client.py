@@ -23,7 +23,7 @@ T = TypeVar("T")
 DEFAULT_LLM_BASE_URL = "https://api.openai.com/v1"
 DEFAULT_MODELS: dict[str, str] = {
     "openai": "gpt-4o-mini",
-    "gemini": "gemini-2.5-flash",
+    "gemini": "gemini-3.5-flash-lite",
     "anthropic": "claude-3-5-sonnet-latest",
 }
 DEFAULT_LLM_TIMEOUT = 30.0
@@ -173,7 +173,7 @@ def _call_llm(system_prompt: str, user_prompt: str, settings: LLMSettings) -> st
                 ).rstrip("/")
                 resp = client.post(
                     f"{base}/models/{settings.model}:generateContent",
-                    params={"key": settings.api_key},
+                    headers={"x-goog-api-key": settings.api_key},
                     json={
                         "systemInstruction": {"parts": [{"text": system_prompt}]},
                         "contents": [{"role": "user", "parts": [{"text": user_prompt}]}],
