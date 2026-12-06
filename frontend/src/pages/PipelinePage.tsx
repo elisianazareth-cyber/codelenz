@@ -28,9 +28,9 @@ import { STAGE_COLORS, STAGE_ORDER } from '../utils/stageColors';
 import { StatusBadge } from '../components/StatusBadge';
 import { GRAPH_PALETTE, SegmentedBar } from '../components/BarCharts';
 import { CityView } from '../components/city/CityView';
+import { isWebGLSupported } from '../components/city/CityCanvas';
 import { calculateTaskDifficulty } from '../api/insights';
 import type { DifficultyResult } from '../types/insights';
-import { isWebGLSupported } from '../components/city/CityCanvas';
 import {
   CATEGORY_TIERS,
   DEPENDENCY_CATALOG,
@@ -197,9 +197,8 @@ export const PipelinePage: React.FC<PipelinePageProps> = ({
   onOpenWorld,
   onViewInWorld,
 }) => {
-  const [viewMode, setViewMode] = useState<'city' | 'simple'>(() =>
-    isWebGLSupported() ? 'city' : 'simple'
-  );
+  const [viewMode, setViewMode] = useState<'city' | 'simple'>('simple');
+  const [selectedStageIndex, setSelectedStageIndex] = useState(0);
   const [webglFallbackNotice, setWebglFallbackNotice] = useState<string | null>(() =>
     isWebGLSupported()
       ? null
@@ -365,16 +364,6 @@ export const PipelinePage: React.FC<PipelinePageProps> = ({
         </div>
 
         <div className="flex items-center gap-3">
-          <button
-            type="button"
-            onClick={() => {
-              setWebglFallbackNotice(null);
-              setViewMode('city');
-            }}
-            className="rounded-lg border border-[var(--cl-border)] bg-[var(--cl-surface-soft)] px-3 py-2 font-mono text-xs font-semibold text-[var(--cl-text)] transition hover:border-[var(--cl-border-strong)]"
-          >
-            3D City view
-          </button>
           <div className="text-right font-mono text-xs">
             <div className="font-semibold text-[var(--cl-accent-pink)]">{progressPct}% complete</div>
             <div className="text-[var(--cl-text-muted)]">
@@ -407,12 +396,14 @@ export const PipelinePage: React.FC<PipelinePageProps> = ({
             index={index}
             stage={stage}
             description={STAGE_DESCRIPTIONS[stage.name] || ''}
+            selected={selectedStageIndex === index}
+            onClick={() => setSelectedStageIndex(index)}
           />
         ))}
       </div>
 
       {/* Loading skeleton while Stage 1 is running */}
-      {stage1?.status === 'running' && !analysis && (
+      {selectedStageIndex === 0 && stage1?.status === 'running' && !analysis && (
         <div className="cl-card animate-pulse space-y-5 rounded-xl p-6">
           <div className="h-5 w-64 rounded bg-[var(--cl-surface-soft)]" />
           <div className="h-4 w-full rounded bg-[var(--cl-surface-soft)]" />
@@ -429,7 +420,7 @@ export const PipelinePage: React.FC<PipelinePageProps> = ({
       )}
 
       {/* Clear Error State if Stage 1 fails */}
-      {stage1?.status === 'failed' && (
+      {selectedStageIndex === 0 && stage1?.status === 'failed' && (
         <div className="cl-card rounded-xl border-rose-500/60 p-5">
           <div className="flex items-center gap-2 font-mono text-sm font-semibold text-[var(--cl-danger)]">
             <XCircle className="h-5 w-5" />
@@ -442,7 +433,7 @@ export const PipelinePage: React.FC<PipelinePageProps> = ({
       )}
 
       {/* Stage 1 Extended Repository Analysis View */}
-      {analysis && (
+      {selectedStageIndex === 0 && analysis && (
         <div className="cl-card space-y-6 rounded-xl p-6">
           {/* Purpose + Tech Stack Summary Card */}
           <div className="flex flex-wrap items-start justify-between gap-4 border-b border-[var(--cl-border)] pb-5">
@@ -826,6 +817,19 @@ export const PipelinePage: React.FC<PipelinePageProps> = ({
           </div>
         </div>
       )}
+      {selectedStageIndex > 0 && <PipelineStageOutput run={run} stageIndex={selectedStageIndex} />}
     </div>
   );
+};
+
+const PipelineStageOutput: React.FC<{ run: PipelineRunStatus | null; stageIndex: number }> = ({ run, stageIndex }) => {
+  const title = ['Repository Analysis', 'Task Generation', 'Solution Generation', 'Test Generation', 'Validation & Report'][stageIndex];
+  const empty = (text: string) => <p className="p-5 text-sm text-[var(--cl-text-muted)]">{text}</p>;
+  return <section className="cl-card overflow-hidden rounded-xl">
+    <header className="border-b border-[var(--cl-border)] p-5"><h2 className="font-mono text-base font-semibold text-[var(--cl-accent)]">Stage {stageIndex + 1} Output · {title}</h2><p className="mt-1 text-xs text-[var(--cl-text-muted)]">Stored output from this repository run.</p></header>
+    {stageIndex === 1 && (run?.tasks.length ? <div className="divide-y divide-[var(--cl-border)]">{run.tasks.map((task) => <article key={task.id} className="p-4"><h3 className="text-sm font-semibold">{task.title}</h3><p className="mt-1 text-xs text-[var(--cl-text-secondary)]">{task.problem_statement}</p><p className="mt-2 text-[11px] text-[var(--cl-text-muted)]">{task.language} · {task.difficulty} · {task.category}</p></article>)}</div> : empty('No generated tasks are available for this run.'))}
+    {stageIndex === 2 && (run?.solutions.length ? <div className="divide-y divide-[var(--cl-border)]">{run.solutions.map((solution) => <article key={solution.task_id} className="p-4"><h3 className="font-mono text-sm font-semibold">Task {solution.task_id} · {solution.language}</h3><ul className="mt-2 space-y-1 text-xs text-[var(--cl-text-secondary)]">{solution.files.map((file) => <li key={file.path} className="font-mono">{file.path}</li>)}</ul></article>)}</div> : empty('No generated solutions are available for this run.'))}
+    {stageIndex === 3 && (run?.test_suites.length ? <div className="divide-y divide-[var(--cl-border)]">{run.test_suites.map((suite) => <article key={suite.task_id} className="p-4"><h3 className="font-mono text-sm font-semibold">Task {suite.task_id} · {suite.framework}</h3><ul className="mt-2 space-y-1 text-xs text-[var(--cl-text-secondary)]">{suite.files.map((file) => <li key={file.path} className="font-mono">{file.path}</li>)}</ul></article>)}</div> : empty('No generated test suites are available for this run.'))}
+    {stageIndex === 4 && (run?.report ? <div className="grid gap-4 p-5 sm:grid-cols-2"><div><p className="text-xs text-[var(--cl-text-muted)]">Summary</p><p className="mt-1 text-sm">{run.report.summary}</p></div><div className="space-y-2 text-sm"><p>Reliability: {run.report.reliability_score}%</p><p>Diversity: {run.report.diversity_score}%</p><p>Validated tasks: {run.report.per_task_results.length}</p></div></div> : empty('No validation report is available for this run.'))}
+  </section>;
 };

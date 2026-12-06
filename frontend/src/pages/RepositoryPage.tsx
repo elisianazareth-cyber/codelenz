@@ -1,10 +1,11 @@
 import React from 'react';
 import { ArrowUpRight, CalendarClock, RefreshCw } from 'lucide-react';
-import { DataCard, FavoriteButton, StatusChip } from '../components/DashboardPrimitives';
+import { FavoriteButton, StatusChip } from '../components/DashboardPrimitives';
 import { CodeViewerPage } from './CodeViewerPage';
 import { HealthPage } from './HealthPage';
 import { InsightsPage } from './InsightsPage';
 import { PRReviewPage } from './PRReviewPage';
+import { PipelinePage } from './PipelinePage';
 import { PracticePage } from './PracticePage';
 import { ReportPage } from './ReportPage';
 import { TasksPage } from './TasksPage';
@@ -55,7 +56,8 @@ export const RepositoryPage: React.FC<RepositoryPageProps> = ({ run, history, ta
     </div>
 
     <div role="tabpanel" aria-labelledby={`repo-tab-${tab}`} key={`${run.repo_url}-${tab}`}>
-      {tab === 'overview' && <Overview run={run}/>}
+      {tab === 'overview' && <PipelinePage run={run} hydratedRunId={run.run_id} onNavigate={(page) => { if (page === 'report') onTabChange('validation'); else if (page === 'tasks') onTabChange('tasks'); else if (page === 'viewer') onTabChange('code'); }} />}
+
       {tab === 'insights' && <InsightsPage repoUrl={run.repo_url} repoSummary={analysis?.purpose_summary || analysis?.structure_summary || ''}/>}
       {tab === 'health' && <HealthPage history={relatedRuns} repoUrl={run.repo_url} showRepositorySelector={false}/>}
       {tab === 'timeline' && <TimelinePage history={relatedRuns} repoUrl={run.repo_url} onOpenRun={onOpenRun} showRepositorySelector={false}/>}
@@ -67,18 +69,3 @@ export const RepositoryPage: React.FC<RepositoryPageProps> = ({ run, history, ta
     </div>
   </section>;
 };
-
-const Overview: React.FC<{ run: PipelineRunStatus }> = ({ run }) => {
-  const analysis = run.analysis;
-  if (!analysis) return <DataCard title="Repository overview" subtitle="Repository analysis is not available for this run"><p className="p-6 text-center text-sm text-[var(--cl-text-muted)]">No analysis data has been stored for this repository yet.</p></DataCard>;
-  return <div className="space-y-4">
-    <DataCard title="Overview" subtitle={analysis.purpose_summary || analysis.structure_summary || 'Repository analysis summary'}><p className="whitespace-pre-wrap p-4 text-sm leading-6 text-[var(--cl-text-secondary)]">{analysis.purpose_summary || analysis.structure_summary || 'No summary was returned.'}</p></DataCard>
-    <div className="grid gap-4 sm:grid-cols-3">{[{ label: 'Files', value: analysis.stats?.files }, { label: 'Lines of code', value: analysis.stats?.lines_of_code }, { label: 'Folders', value: analysis.stats?.folders }].map((metric) => <DataCard key={metric.label} title={metric.label}><p className="p-4 font-mono text-2xl">{metric.value ?? '—'}</p></DataCard>)}</div>
-    <div className="grid gap-4 xl:grid-cols-2"><DataCard title="Quality checklist" subtitle="Checks returned by repository analysis">{analysis.quality_checks?.length ? <ul className="divide-y divide-[var(--cl-border)]">{analysis.quality_checks.map((check) => <li key={`${check.name}-${check.detail}`} className="flex gap-3 px-4 py-3 text-sm"><span className="w-14 shrink-0 text-xs font-semibold uppercase">{check.status}</span><span><b>{check.name}</b><span className="mt-0.5 block text-xs text-[var(--cl-text-secondary)]">{check.detail}</span></span></li>)}</ul> : <p className="p-4 text-sm text-[var(--cl-text-muted)]">No quality checklist data is available.</p>}</DataCard>
-      <DataCard title="Repository stack" subtitle="Detected languages, frameworks and dependencies"><div className="space-y-3 p-4"><StackList title="Languages" items={analysis.languages.map((item) => `${item.name} (${item.percent}%)`)}/><StackList title="Frameworks" items={analysis.frameworks}/><StackList title="Dependencies" items={analysis.dependencies}/></div></DataCard></div>
-    <DataCard title="Folder structure" subtitle="Paths returned by the repository analyzer">{analysis.folder_tree?.length ? <div className="max-h-[30rem] overflow-auto p-4"><FolderNodes nodes={analysis.folder_tree}/></div> : <p className="p-4 text-sm text-[var(--cl-text-muted)]">No folder tree data is available.</p>}</DataCard>
-  </div>;
-};
-
-const StackList: React.FC<{ title: string; items: string[] }> = ({ title, items }) => <div><h3 className="text-xs font-semibold uppercase tracking-wide text-[var(--cl-text-muted)]">{title}</h3>{items.length ? <p className="mt-1 text-sm text-[var(--cl-text-secondary)]">{items.join(', ')}</p> : <p className="mt-1 text-sm text-[var(--cl-text-muted)]">No data</p>}</div>;
-const FolderNodes: React.FC<{ nodes: import('../types/api').FolderTreeNode[] }> = ({ nodes }) => <ul className="space-y-1 font-mono text-xs">{nodes.map((node) => <li key={node.path}><details open={node.type === 'dir'}><summary className="cursor-pointer text-[var(--cl-text-secondary)]">{node.name}</summary>{node.children?.length ? <div className="ml-4 border-l border-[var(--cl-border)] pl-3"><FolderNodes nodes={node.children}/></div> : null}</details></li>)}</ul>;

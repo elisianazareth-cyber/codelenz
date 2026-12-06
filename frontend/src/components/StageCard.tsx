@@ -7,9 +7,11 @@ interface StageCardProps {
   index: number;
   stage: StageState;
   description: string;
+  selected?: boolean;
+  onClick?: () => void;
 }
 
-export const StageCard: React.FC<StageCardProps> = ({ index, stage, description }) => {
+export const StageCard: React.FC<StageCardProps> = ({ index, stage, description, selected = false, onClick }) => {
   const isActive = stage.status === 'running';
   const isDone = stage.status === 'done';
   const isFailed = stage.status === 'failed';
@@ -17,8 +19,11 @@ export const StageCard: React.FC<StageCardProps> = ({ index, stage, description 
   const stateStyle = stageStateStyle(stage.name, stage.status);
 
   return (
-    <div
-      className={`cl-card relative flex flex-col justify-between rounded-xl border p-4 transition ${isFailed ? 'border-rose-500/65' : ''} ${isActive ? 'shadow-[0_0_18px_var(--stage-glow)]' : ''}`}
+    <button
+      type="button"
+      aria-pressed={selected}
+      onClick={onClick}
+      className={`cl-card relative flex w-full flex-col justify-between rounded-xl border p-4 text-left transition ${selected ? 'ring-2 ring-[var(--cl-accent)]' : ''} ${isFailed ? 'border-rose-500/65' : ''} ${isActive ? 'shadow-[0_0_18px_var(--stage-glow)]' : ''}`}
       style={{ borderColor: isFailed ? undefined : stateStyle.borderColor, backgroundColor: isActive ? stateStyle.backgroundColor : isDone ? stateStyle.backgroundColor : undefined, ['--stage-glow' as string]: `${color}55` }}
     >
       <div>
@@ -43,6 +48,6 @@ export const StageCard: React.FC<StageCardProps> = ({ index, stage, description 
           <span>{stage.finished_at ? 'completed' : stage.started_at ? 'in progress' : 'queued'}</span>
         </div>
       )}
-    </div>
+    </button>
   );
 };

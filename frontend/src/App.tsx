@@ -16,7 +16,7 @@ import { RepositoryPage } from './pages/RepositoryPage';
 import { PipelinePage } from './pages/PipelinePage';
 import { ReportPage } from './pages/ReportPage';
 import { TasksPage } from './pages/TasksPage';
-import { HistoryPage, RepositoriesPage, ReportsPage, SettingsPage } from './pages/WorkspacePages';
+import { HistoryPage, RepositoriesPage, SettingsPage } from './pages/WorkspacePages';
 import type { ExperienceLevel, PipelineRunStatus, Report, Task } from './types/api';
 import type { RoadmapItem } from './types/insights';
 import type { RepositoryTab } from './types/repository';
@@ -35,7 +35,7 @@ import type { WorldCounts } from './utils/worldStorage';
 
 const ACTIVE_PAGE_KEY = 'codelenz_active_page';
 const LAST_REPOSITORY_KEY = 'codelenz_last_opened_repository';
-const OLD_ROUTE_TABS: Record<string, RepositoryTab> = { '/insights': 'insights', '/health': 'health', '/timeline': 'timeline', '/pr-review': 'pr-review', '/tasks': 'tasks', '/code': 'code', '/validation': 'validation', '/practice': 'practice' };
+const OLD_ROUTE_TABS: Record<string, RepositoryTab> = { '/pipeline': 'overview', '/reports': 'validation', '/report': 'validation', '/insights': 'insights', '/health': 'health', '/timeline': 'timeline', '/pr-review': 'pr-review', '/tasks': 'tasks', '/code': 'code', '/validation': 'validation', '/practice': 'practice' };
 
 function repositoryPath(repoUrl: string, tab: RepositoryTab): string | null {
   try {
@@ -75,7 +75,7 @@ function mergeReanalysisRun(next: PipelineRunStatus, previous: PipelineRunStatus
 function readStoredPage(): PageId {
   try {
     const raw = window.sessionStorage.getItem(ACTIVE_PAGE_KEY);
-    if (raw === 'home' || raw === 'pipeline' || raw === 'repositories' || raw === 'reports' || raw === 'history' || raw === 'settings' || raw === 'repository') {
+    if (raw === 'home' || raw === 'repositories' || raw === 'history' || raw === 'settings' || raw === 'repository') {
       return raw;
     }
     if (raw === 'tasks' || raw === 'viewer' || raw === 'report' || raw === 'insights' || raw === 'health' || raw === 'timeline' || raw === 'practice' || raw === 'pr_review') return 'repositories';
@@ -209,7 +209,7 @@ export const App: React.FC = () => {
   };
 
   const navigateToRepositoryTab = (page: PageId) => {
-    const tabs: Partial<Record<PageId, RepositoryTab>> = { tasks: 'tasks', viewer: 'code', report: 'validation', insights: 'insights', health: 'health', timeline: 'timeline', practice: 'practice', pr_review: 'pr-review' };
+    const tabs: Partial<Record<PageId, RepositoryTab>> = { pipeline: 'overview', tasks: 'tasks', viewer: 'code', report: 'validation', reports: 'validation', insights: 'insights', health: 'health', timeline: 'timeline', practice: 'practice', pr_review: 'pr-review' };
     const tab = tabs[page];
     if (tab && (selectedRepositoryRun ?? run)) openRepository((selectedRepositoryRun ?? run)!, tab);
     else if (tab) { setChooseRepositoryMessage('Choose a repository to open its workspace tabs.'); setActivePage('repositories'); navigatePath('/repositories'); }
@@ -294,8 +294,11 @@ export const App: React.FC = () => {
       setHydratedRunId(null);
       setRun(mergeReanalysisRun(initialRun, previousRepoRun.current));
       setSelectedTaskId(null);
-      setActivePage('pipeline');
-      navigatePath('/pipeline');
+      setSelectedRepositoryRun(initialRun);
+      setRepositoryTab('overview');
+      setActivePage('repository');
+      const path = repositoryPath(initialRun.repo_url, 'overview');
+      if (path) navigatePath(path);
     } catch (err) {
       setError(
         err instanceof Error
@@ -325,6 +328,11 @@ export const App: React.FC = () => {
       acceptance_criteria: [item.impact || 'Complete the roadmap item and verify the linked finding is addressed.'],
       difficulty,
       language: run.analysis?.languages[0]?.name || 'Unknown',
+      priority: 'medium',
+      estimated_time_minutes: 0,
+      learning_objectives: [],
+      dependencies: [],
+      category: 'feature',
     };
     const updated = { ...run, tasks: [...run.tasks, task] };
     setRun(updated);
@@ -339,7 +347,7 @@ export const App: React.FC = () => {
     setHydratedRunId(selected.run_id);
     setFallbackReport(selected.report);
     setWorldOpen(false);
-    setActivePage(destination);
+    openRepository(selected, destination === 'report' ? 'validation' : 'overview');
   };
 
   const handleAnalyzeFocus = () => {
@@ -471,7 +479,6 @@ export const App: React.FC = () => {
         )}
 
         {activePage === 'repositories' && <><RepositoriesPage history={runHistory} favorites={favorites} onToggleFavorite={(url) => setFavorites(toggleFavoriteRepository(url))} onSelectRun={(selected) => openRepository(selected)} />{chooseRepositoryMessage && <p role="status" className="mt-3 rounded-lg border border-[var(--cl-border)] bg-[var(--cl-surface)] p-3 text-sm text-[var(--cl-text-secondary)]">{chooseRepositoryMessage}</p>}</>}
-        {activePage === 'reports' && <ReportsPage history={runHistory} onSelectRun={handleSelectRun} />}
         {activePage === 'history' && <HistoryPage history={runHistory} onSelectRun={handleSelectRun} />}
         {activePage === 'insights' && <InsightsPage repoUrl={run?.repo_url || repoUrl} repoSummary={run?.analysis?.purpose_summary || run?.analysis?.structure_summary || ''} onTurnIntoTask={handleTurnRoadmapIntoTask} />}
         {activePage === 'health' && <HealthPage history={runHistory} repoUrl={run?.repo_url || repoUrl} />}

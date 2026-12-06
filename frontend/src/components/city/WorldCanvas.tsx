@@ -61,6 +61,10 @@ function makeWorldTexture(regions: WorldRegion[]): THREE.CanvasTexture {
   const ctx = canvas.getContext('2d');
   if (!ctx) return new THREE.CanvasTexture(canvas);
   ctx.clearRect(0, 0, canvas.width, canvas.height);
+  const ocean = ctx.createLinearGradient(0, 0, 0, canvas.height);
+  ocean.addColorStop(0, '#0b2c46'); ocean.addColorStop(0.52, '#071e33'); ocean.addColorStop(1, '#0a2940');
+  ctx.fillStyle = ocean;
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
   for (const region of regions) {
     const normal = normalFor(region.index);
     const theta = Math.atan2(normal.z, -normal.x);
@@ -107,9 +111,9 @@ function ContinentHotspot({ region, onSelect }: { region: WorldRegion; onSelect:
 }
 
 function Rim({ segments }: { segments: number }) {
-  return <mesh scale={1.006}>
+  return <mesh scale={1.012}>
     <sphereGeometry args={[RADIUS, segments, Math.max(32, segments / 2)]}/>
-    <shaderMaterial transparent depthWrite={false} vertexShader={`varying vec3 vNormal; varying vec3 vView; void main(){ vec4 mv=modelViewMatrix*vec4(position,1.0); vNormal=normalize(normalMatrix*normal); vView=normalize(-mv.xyz); gl_Position=projectionMatrix*mv; }`} fragmentShader={`varying vec3 vNormal; varying vec3 vView; void main(){ float rim=pow(1.0-max(0.0,dot(normalize(vNormal),normalize(vView))),3.2); gl_FragColor=vec4(0.015,0.12,0.15,rim*0.7); }`}/>
+    <shaderMaterial transparent depthWrite={false} vertexShader={`varying vec3 vNormal; varying vec3 vView; void main(){ vec4 mv=modelViewMatrix*vec4(position,1.0); vNormal=normalize(normalMatrix*normal); vView=normalize(-mv.xyz); gl_Position=projectionMatrix*mv; }`} fragmentShader={`varying vec3 vNormal; varying vec3 vView; void main(){ float rim=pow(1.0-max(0.0,dot(normalize(vNormal),normalize(vView))),2.5); gl_FragColor=vec4(0.02,0.38,0.58,rim*0.92); }`}/>
   </mesh>;
 }
 

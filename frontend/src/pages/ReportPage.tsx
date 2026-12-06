@@ -1,5 +1,5 @@
 import React, { useEffect, useId, useState } from 'react';
-import { BarChart3, RefreshCw } from 'lucide-react';
+import { BarChart3, Download, RefreshCw } from 'lucide-react';
 import { getReport } from '../api/client';
 import {
   SegmentedBar,
@@ -8,6 +8,7 @@ import {
 import { chartColor, chartScale } from '../utils/chartPalette';
 import type { Report } from '../types/api';
 import { StatusBadge } from '../components/StatusBadge';
+import { downloadValidationReportPdf } from '../utils/reportPdf';
 
 interface ReportPageProps {
   report: Report | null;
@@ -145,7 +146,7 @@ export const ReportPage: React.FC<ReportPageProps> = ({ report, onReportLoaded, 
           </h1>
           <p className="mt-1 text-sm text-[var(--cl-text-secondary)]">{report.summary}</p>
         </div>
-        {allowLatestRefresh && <button
+        <div className="flex items-center gap-2">{<button type="button" onClick={() => downloadValidationReportPdf(report)} className="inline-flex items-center gap-2 rounded-lg border border-[var(--cl-border)] bg-[var(--cl-surface-soft)] px-3.5 py-2 font-mono text-xs text-[var(--cl-text)] transition hover:border-[var(--cl-border-strong)]"><Download className="h-3.5 w-3.5"/><span>Download PDF</span></button>}{allowLatestRefresh && <button
           type="button"
           onClick={loadLatestReport}
           disabled={loading}
@@ -153,7 +154,7 @@ export const ReportPage: React.FC<ReportPageProps> = ({ report, onReportLoaded, 
         >
           <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
           <span>Refresh</span>
-        </button>}
+        </button>}</div>
       </div>
 
       {/* Reliability & Diversity Charts */}
