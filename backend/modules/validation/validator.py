@@ -178,7 +178,7 @@ def _resolve_command(framework: str, language: str) -> list[str] | None:
     if fw == "pytest" or (not fw and lang == "python"):
         return [sys.executable, "-m", "pytest", "-v", "--tb=short"]
     if fw == "vitest":
-        return ["npx", "--no-install", "vitest", "run", "--reporter=json"]
+        return ["npx", "--no-install", "vitest", "run", "--globals", "--reporter=json"]
     if fw == "jest":
         return ["npx", "--no-install", "jest", "--json"]
     return None
@@ -714,7 +714,29 @@ def validate(solution: Solution, tests: TestSuite) -> ValidationResult:
             errors=[str(exc)],
         )
 
-    if not output.timed_out and _is_missing_framework_output(output, tests.framework):
+    fw = tests.framework.strip().lower()
+    effective_fw = fw
+
+    if not output.timed_out and _is_missing_framework_output(output, fw) and fw == "jest":
+        vitest_cmd = _resolve_command("vitest", solution.language)
+        if vitest_cmd is not None:
+            try:
+                retry_output = run_in_sandbox(
+                    solution_files=solution.files,
+                    test_files=tests.files,
+                    command=vitest_cmd,
+                    timeout_seconds=timeout_seconds,
+                    use_docker=use_docker,
+                )
+            except ValueError:
+                retry_output = None
+            if retry_output is not None and (
+                retry_output.timed_out or not _is_missing_framework_output(retry_output, "vitest")
+            ):
+                output = retry_output
+                effective_fw = "vitest"
+
+    if not output.timed_out and _is_missing_framework_output(output, effective_fw):
         detail = output.stderr.strip() or (output.errors[0] if output.errors else "runner unavailable")
         return ValidationResult(
             task_id=solution.task_id,
@@ -725,7 +747,6 @@ def validate(solution: Solution, tests: TestSuite) -> ValidationResult:
             errors=[f"Missing test framework '{tests.framework}': {detail}"],
         )
 
-    fw = tests.framework.strip().lower()
-    if fw in ("vitest", "jest"):
-        return _parse_js_json_output(solution.task_id, fw, output)
+    if effective_fw in ("vitest", "jest"):
+        return _parse_js_json_output(solution.task_id, effective_fw, output)
     return _parse_pytest_output(solution.task_id, output)
