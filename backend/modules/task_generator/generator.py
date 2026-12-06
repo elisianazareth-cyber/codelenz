@@ -731,10 +731,10 @@ def generate_tasks(
 
     api_key = os.getenv("LLM_API_KEY", "").strip()
     if not api_key:
-        logger.warning(
-            "LLM_API_KEY is empty; falling back to mock tasks from tasks.json."
+        raise LLMClientError(
+            "Repository-specific task generation requires LLM_API_KEY. "
+            "Configure the model provider and retry; shared demo tasks are not used for repository scores."
         )
-        return _load_mock_tasks(target_n, experience_level=level)
 
     timeout = get_llm_timeout()
     remaining_types = assign_task_types(target_n)
@@ -826,38 +826,16 @@ def generate_tasks(
             _backoff_sleep(attempt)
 
     if not collected:
-        logger.warning(
-            "All %d task generation attempts failed; falling back to mock tasks.",
-            MAX_ATTEMPTS,
+        raise LLMClientError(
+            f"Could not generate repository-specific tasks after {MAX_ATTEMPTS} attempts. "
+            "No mock tasks were substituted, so this run has no reliability score."
         )
-        return _load_mock_tasks(target_n, experience_level=level)
 
     if len(collected) < target_n:
         logger.warning(
-            "Only %d/%d tasks generated; topping up with mock tasks.",
+            "Only %d/%d repository-specific tasks were generated; returning the real tasks without mock top-ups.",
             len(collected),
             target_n,
         )
-
-        try:
-            mock_fill = _load_mock_tasks(target_n, experience_level=level)
-            for candidate in mock_fill:
-                if len(collected) >= target_n:
-                    break
-
-                if (
-                    _normalize_title(candidate.title) not in seen_titles
-                    and not any(_is_similar_task(candidate, existing) for existing in collected)
-                ):
-                    seen_titles.add(_normalize_title(candidate.title))
-                    collected.append(candidate)
-
-            idx = 0
-            while len(collected) < target_n and mock_fill:
-                collected.append(mock_fill[idx % len(mock_fill)])
-                idx += 1
-
-        except Exception as exc:
-            logger.warning("Failed to load mock top-up tasks: %s", exc)
 
     return _postprocess_batch(collected[:target_n], experience_level=level)

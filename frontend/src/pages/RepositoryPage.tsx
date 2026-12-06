@@ -56,7 +56,7 @@ export const RepositoryPage: React.FC<RepositoryPageProps> = ({ run, history, ta
     </div>
 
     <div role="tabpanel" aria-labelledby={`repo-tab-${tab}`} key={`${run.repo_url}-${tab}`}>
-      {tab === 'overview' && <PipelinePage run={run} hydratedRunId={run.run_id} onNavigate={(page) => { if (page === 'report') onTabChange('validation'); else if (page === 'tasks') onTabChange('tasks'); else if (page === 'viewer') onTabChange('code'); }} />}
+      {tab === 'overview' && <><section className="rounded-2xl border border-[var(--cl-border)] bg-[var(--cl-surface)] p-4"><h2 className="text-sm font-semibold">What CodeLenz does</h2><p className="mt-1 max-w-4xl text-xs leading-5 text-[var(--cl-text-secondary)]">CodeLenz analyzes this repository, creates coding benchmark tasks from its code and technology stack, generates candidate solutions and independent tests, then validates them in a sandbox. Reliability reports how many tasks in this run passed validation; it is a run result, not a fixed score for the repository.</p></section><PipelinePage run={run} hydratedRunId={run.run_id} onNavigate={(page) => { if (page === 'report') onTabChange('validation'); else if (page === 'tasks') onTabChange('tasks'); else if (page === 'viewer') onTabChange('code'); }} /></>}
 
       {tab === 'insights' && <InsightsPage repoUrl={run.repo_url} repoSummary={analysis?.purpose_summary || analysis?.structure_summary || ''}/>}
       {tab === 'health' && <HealthPage history={relatedRuns} repoUrl={run.repo_url} showRepositorySelector={false}/>}
